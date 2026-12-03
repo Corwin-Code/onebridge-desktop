@@ -51,14 +51,18 @@ function applyColorScheme(isDark: boolean) {
 export function ThemeProvider({
   children,
   defaultTheme = "system",
-  storageKey = "cc-switch-theme",
+  storageKey = "onebridge.themeMode",
 }: ThemeProviderProps) {
   const getInitialTheme = () => {
     if (typeof window === "undefined") {
       return defaultTheme;
     }
 
-    const stored = window.localStorage.getItem(storageKey) as Theme | null;
+    const stored =
+      window.localStorage.getItem(storageKey) ??
+      (storageKey === "onebridge.themeMode"
+        ? window.localStorage.getItem("cc-switch-theme")
+        : null);
     if (stored === "light" || stored === "dark" || stored === "system") {
       return stored;
     }
@@ -94,7 +98,8 @@ export function ThemeProvider({
       return;
     }
 
-    const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
+    const mediaQuery = window.matchMedia?.("(prefers-color-scheme: dark)");
+    if (!mediaQuery) return;
     const handleChange = () => {
       if (theme !== "system") {
         return;

@@ -4,15 +4,18 @@ import { useCallback, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { QRCodeSVG } from "qrcode.react";
 import App from "../App";
+import { OneBridgeLogin } from "./OneBridgeLogin";
+import { useTheme } from "./theme-provider";
 import { settingsApi } from "../lib/api/settings";
 
 type Tool = "claude_code" | "codex_cli";
 interface Local {
   configured: boolean;
   signed_in: boolean;
+  requires_2fa?: boolean;
   origin?: string;
-  claude_code: { installed: boolean; managed: boolean };
-  codex_cli: { installed: boolean; managed: boolean };
+  claude_code: { installed: boolean; managed: boolean; config_path?: string };
+  codex_cli: { installed: boolean; managed: boolean; config_path?: string };
 }
 interface Profile {
   capabilities: string[];
@@ -68,10 +71,37 @@ interface Checkout {
 }
 const modeKey = "onebridge.experienceMode",
   orderKey = "onebridge.pendingOrder";
-const labels: Record<Tool, string> = {
-  claude_code: "Claude Code",
-  codex_cli: "Codex CLI",
-};
+const tools: Tool[] = ["claude_code", "codex_cli"];
+function label(tool: Tool) {
+  return tool === "codex_cli" ? i18n.t("onebridge.codexShared") : "Claude Code";
+}
+function ThemeControl() {
+  const { theme, setTheme } = useTheme();
+  const choices = {
+    system: "settings.themeSystem",
+    light: "onebridge.themeLight",
+    dark: "onebridge.themeDark",
+  } as const;
+  return (
+    <div
+      role="group"
+      aria-label={i18n.t("settings.theme")}
+      className="inline-flex items-center rounded-md border p-0.5"
+    >
+      {(Object.keys(choices) as (keyof typeof choices)[]).map((value) => (
+        <button
+          key={value}
+          type="button"
+          aria-pressed={theme === value}
+          className="rounded px-2 py-1 text-xs aria-pressed:bg-muted aria-pressed:font-semibold"
+          onClick={() => setTheme(value)}
+        >
+          {i18n.t(choices[value])}
+        </button>
+      ))}
+    </div>
+  );
+}
 const orderStates = (): Record<string, string> => ({
   waiting_confirmation: i18n.t("onebridge.waiting"),
   paid_pending_credit: i18n.t("onebridge.pendingCredit"),
@@ -121,20 +151,28 @@ export default function OneBridgeExperience() {
   return (
     <>
       {seenPro && (
-        <div className={pro ? "h-full" : "hidden"}>
-          <App />
+        <div className={pro ? "flex h-full flex-col" : "hidden"}>
+          {pro && (
+            <header
+              data-tauri-drag-region
+              className="flex shrink-0 items-center justify-end gap-3 border-b px-4 py-1"
+            >
+              <ThemeControl />
+              <button
+                type="button"
+                className="rounded border px-3 py-1 text-sm"
+                onClick={() => change(false)}
+              >
+                {i18n.t("onebridge.simple")}
+              </button>
+            </header>
+          )}
+          <div className="min-h-0 flex-1 [&>.h-screen]:h-full">
+            <App />
+          </div>
         </div>
       )}
-      {pro ? (
-        <button
-          className="fixed bottom-4 right-5 z-50 rounded-lg border bg-background px-4 py-2 text-sm"
-          onClick={() => change(false)}
-        >
-          {i18n.t("onebridge.simple")}
-        </button>
-      ) : (
-        <Simple onPro={() => change(true)} />
-      )}
+      {!pro && <Simple onPro={() => change(true)} />}
     </>
   );
 }
@@ -143,10 +181,6 @@ function Simple({ onPro }: { onPro: () => void }) {
     [profile, setProfile] = useState<Profile>(),
     [summary, setSummary] = useState<Summary>(),
     [bindings, setBindings] = useState<Binding[]>([]);
-  const [email, setEmail] = useState(""),
-    [password, setPassword] = useState(""),
-    [otp, setOtp] = useState(""),
-    [challenge, setChallenge] = useState(false);
   const [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
     [busy, setBusy] = useState(false),
@@ -156,6 +190,44 @@ function Simple({ onPro }: { onPro: () => void }) {
     [qr, setQr] = useState(""),
     [order, setOrder] = useState<Order>();
   const [rotate, setRotate] = useState<Partial<Record<Tool, string>>>({});
+  const [toolResults, setToolResults] = useState<Partial<Record<Tool, string>>>(
+    {},
+  );
+  const selectedModel = (tool: Tool) =>
+    models[tool] ?? profile?.routes.find((r) => r.tool === tool)?.model;
+  async function connect(tool: Tool, allowRotation: boolean) {
+    const model = selectedModel(tool);
+    if (!model || local?.[tool].managed) return;
+    await request("takeover", {
+      tool,
+      model,
+      expected: allowRotation ? (rotate[tool] ?? null) : null,
+    });
+    setToolResults((previous) => ({
+      ...previous,
+      [tool]: i18n.t(
+        tool === "codex_cli" ? "onebridge.restartCodex" : "onebridge.installed",
+      ),
+    }));
+  }
+  async function connectAll() {
+    for (const tool of tools) {
+      if (local?.[tool].managed) continue;
+      if (!selectedModel(tool)) {
+        setToolResults((previous) => ({
+          ...previous,
+          [tool]: i18n.t("onebridge.noRoute"),
+        }));
+        continue;
+      }
+      try {
+        await connect(tool, false);
+      } catch (e) {
+        setToolResults((previous) => ({ ...previous, [tool]: String(e) }));
+      }
+    }
+    reload();
+  }
   const run = useCallback(async (fn: () => Promise<void>) => {
     setError("");
     setNotice("");
@@ -168,7 +240,7 @@ function Simple({ onPro }: { onPro: () => void }) {
       setBusy(false);
     }
   }, []);
-  const reload = () => setRefresh((n) => n + 1);
+  const reload = useCallback(() => setRefresh((n) => n + 1), []);
   useEffect(() => {
     let current = true;
     void (async () => {
@@ -263,7 +335,8 @@ function Simple({ onPro }: { onPro: () => void }) {
       <div className="mx-auto max-w-4xl space-y-7 px-8 pb-10">
         <header className="flex items-center justify-between">
           <h1 className="text-2xl font-semibold">OneBridge</h1>
-          <nav className="flex gap-3">
+          <nav className="flex flex-wrap items-center gap-3">
+            <ThemeControl />
             <button
               className={btn}
               onClick={() =>
@@ -287,88 +360,31 @@ function Simple({ onPro }: { onPro: () => void }) {
         {notice && <p role="status">{notice}</p>}
         {local && !local.configured && <p>{i18n.t("onebridge.noGateway")}</p>}
         {local?.configured && !local.signed_in && (
-          <form
-            className="flex flex-wrap items-end gap-3"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void run(async () => {
-                if (challenge) {
-                  await request("verify", { code: otp });
-                  setOtp("");
-                  setChallenge(false);
-                } else {
-                  const r = await request<{ challenge: boolean }>("login", {
-                    email,
-                    password,
-                  });
-                  setPassword("");
-                  setChallenge(r.challenge);
-                  if (r.challenge) return;
-                }
-                reload();
-              });
-            }}
-          >
-            {challenge ? (
-              <label>
-                {i18n.t("onebridge.otp")}
-                <input
-                  className="block rounded border p-2"
-                  autoComplete="one-time-code"
-                  value={otp}
-                  onChange={(e) => setOtp(e.target.value)}
-                  required
-                />
-              </label>
-            ) : (
-              <>
-                <label>
-                  {i18n.t("onebridge.email")}
-                  <input
-                    className="block rounded border p-2"
-                    type="email"
-                    autoComplete="username"
-                    required
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                  />
-                </label>
-                <label>
-                  {i18n.t("onebridge.password")}
-                  <input
-                    className="block rounded border p-2"
-                    type="password"
-                    autoComplete="current-password"
-                    required
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                  />
-                </label>
-              </>
-            )}
-            <button className={btn} disabled={busy}>
-              {challenge
-                ? i18n.t("onebridge.verify")
-                : i18n.t("onebridge.login")}
-            </button>
-            {local.origin && (
-              <button
-                type="button"
-                className={btn}
-                onClick={() =>
-                  void settingsApi.openExternal(local.origin + "/register")
-                }
-              >
-                {i18n.t("onebridge.register")}
-              </button>
-            )}
-          </form>
+          <OneBridgeLogin
+            requiresSecondFactor={!!local.requires_2fa}
+            onLogin={reload}
+          />
         )}
         <section className="space-y-3">
           <h2 className="text-lg font-semibold">{i18n.t("onebridge.tools")}</h2>
-          {(Object.keys(labels) as Tool[]).map((tool) => {
+          {local?.signed_in && (
+            <button
+              type="button"
+              className={btn}
+              disabled={
+                busy ||
+                !tools.some(
+                  (tool) => !local?.[tool].managed && selectedModel(tool),
+                )
+              }
+              onClick={() => void run(connectAll)}
+            >
+              {i18n.t("onebridge.connectAll")}
+            </button>
+          )}
+          {tools.map((tool) => {
             const routes = profile?.routes.filter((r) => r.tool === tool) ?? [];
-            const model = models[tool] ?? routes[0]?.model;
+            const model = selectedModel(tool);
             const installed = local?.[tool];
             return (
               <article
@@ -376,7 +392,7 @@ function Simple({ onPro }: { onPro: () => void }) {
                 className="flex flex-wrap items-center gap-3 rounded-lg border p-4"
               >
                 <div className="mr-auto">
-                  <strong>{labels[tool]}</strong>
+                  <strong>{label(tool)}</strong>
                   <p className="text-sm">
                     {installed?.managed
                       ? i18n.t("onebridge.managed")
@@ -384,11 +400,26 @@ function Simple({ onPro }: { onPro: () => void }) {
                         ? i18n.t("onebridge.detected")
                         : i18n.t("onebridge.notDetected")}
                   </p>
+                  {installed?.config_path && (
+                    <code className="block break-all text-xs text-muted-foreground">
+                      {installed.config_path}
+                    </code>
+                  )}
+                  {toolResults[tool] && (
+                    <p role="status" className="text-sm">
+                      {installed?.config_path && (
+                        <code className="block break-all text-xs text-muted-foreground">
+                          {installed.config_path}
+                        </code>
+                      )}
+                      {toolResults[tool]}
+                    </p>
+                  )}
                 </div>
                 {routes.length > 0 && (
                   <select
                     aria-label={
-                      labels[tool] + " " + i18n.t("onebridge.model") + ""
+                      label(tool) + " " + i18n.t("onebridge.model") + ""
                     }
                     value={model}
                     onChange={(e) =>
@@ -396,7 +427,9 @@ function Simple({ onPro }: { onPro: () => void }) {
                     }
                   >
                     {routes.map((r) => (
-                      <option key={r.tariff_version}>{r.model}</option>
+                      <option key={`${r.tool}/${r.model}/${r.tariff_version}`}>
+                        {r.model}
+                      </option>
                     ))}
                   </select>
                 )}
@@ -410,6 +443,10 @@ function Simple({ onPro }: { onPro: () => void }) {
                           "restore",
                           { tool },
                         );
+                        setToolResults((previous) => ({
+                          ...previous,
+                          [tool]: undefined,
+                        }));
                         setNotice(
                           r.revoked
                             ? i18n.t("onebridge.restored")
@@ -427,12 +464,7 @@ function Simple({ onPro }: { onPro: () => void }) {
                     disabled={busy || !model}
                     onClick={() =>
                       void run(async () => {
-                        await request("takeover", {
-                          tool,
-                          model,
-                          expected: rotate[tool] ?? null,
-                        });
-                        setNotice(i18n.t("onebridge.installed"));
+                        await connect(tool, true);
                         reload();
                       })
                     }
@@ -562,7 +594,7 @@ function Simple({ onPro }: { onPro: () => void }) {
           <details>
             <summary>{i18n.t("onebridge.prices")}</summary>
             {profile.routes.map((r) => (
-              <div key={r.tariff_version}>
+              <div key={`${r.tool}/${r.model}/${r.tariff_version}`}>
                 {r.model} · {r.tariff_version}
                 {r.retail_token_bands?.map((b, i) => (
                   <p key={i}>
@@ -610,7 +642,7 @@ function Simple({ onPro }: { onPro: () => void }) {
             <summary>{i18n.t("onebridge.bindings")}</summary>
             {bindings.map((b) => (
               <p key={b.binding_id}>
-                {b.label || labels[b.tool]} · {b.status}{" "}
+                {b.label || label(b.tool)} · {b.status}{" "}
                 {b.status === "active" && (
                   <>
                     <button
@@ -650,6 +682,7 @@ function Simple({ onPro }: { onPro: () => void }) {
               onClick={() =>
                 void run(async () => {
                   await request("logout");
+                  setToolResults({});
                   setQr("");
                   setOrder(undefined);
                   save(null);

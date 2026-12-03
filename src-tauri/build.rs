@@ -8,6 +8,12 @@ fn main() {
         "cargo:rustc-env=ONEBRIDGE_CONTRACT_VERSION={}",
         lock["version"].as_str().expect("contract version")
     );
+    println!(
+        "cargo:rustc-env=ONEBRIDGE_AUTH_CONTRACT_VERSION={}",
+        lock["desktop_auth"]["version"]
+            .as_str()
+            .expect("desktop login contract version")
+    );
     tauri_build::build();
 
     // Windows: Embed Common Controls v6 manifest for test binaries

@@ -327,7 +327,8 @@ pub(super) fn local(tool: Tool) -> Value {
             .any(|n| d.join(n).is_file())
         })
     });
-    json!({"installed":installed,"has_config":tool.path().is_file(),"managed":journal_path(&root(),tool).is_file()})
+    let path = tool.path();
+    json!({"installed":installed,"has_config":path.is_file(),"config_path":path,"managed":journal_path(&root(),tool).is_file()})
 }
 #[cfg(test)]
 mod tests {

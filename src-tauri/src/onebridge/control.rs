@@ -1,3 +1,4 @@
+pub(crate) mod login;
 use super::{
     managed::{self, Tool},
     vault,
@@ -16,6 +17,21 @@ static CHALLENGE: Mutex<Option<String>> = Mutex::const_new(None);
 #[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
 pub(crate) enum Action {
     Local,
+    AuthMethods,
+    AuthResult,
+    EmailSend {
+        email: String,
+    },
+    EmailLogin {
+        email: String,
+        challenge_id: String,
+        code: String,
+        invitation: Option<String>,
+    },
+    OauthStart {
+        provider: String,
+        invitation: Option<String>,
+    },
     Login {
         email: String,
         password: String,
@@ -269,15 +285,57 @@ fn bind_op(
     }
 }
 #[tauri::command]
-pub(crate) async fn onebridge_action(request: Action) -> Result<Value, String> {
+pub(crate) async fn onebridge_action(
+    app: tauri::AppHandle,
+    request: Action,
+) -> Result<Value, String> {
     let _guard = SERIAL.lock().await;
     match request {
+        Action::AuthMethods => login::methods().await,
+        Action::AuthResult => login::result().await,
+        Action::OauthStart {
+            provider,
+            invitation,
+        } => login::start(&app, provider, invitation).await,
+        Action::EmailSend { email } => Api::new()?
+            .send(
+                Method::POST,
+                "/api/v1/client/auth/email/send",
+                Some(&json!({"email":email})),
+                None,
+                None,
+            )
+            .await
+            .map_err(|e| e.reason),
+        Action::EmailLogin {
+            email,
+            challenge_id,
+            code,
+            invitation,
+        } => {
+            let mut body = json!({"email":email,"challenge_id":challenge_id,"code":code});
+            if let Some(s) = invitation.filter(|s| !s.is_empty()) {
+                body["invitation_code"] = json!(s)
+            }
+            let reply = Api::new()?
+                .send(
+                    Method::POST,
+                    "/api/v1/client/auth/email/verify",
+                    Some(&body),
+                    None,
+                    None,
+                )
+                .await
+                .map_err(|e| e.reason)?;
+            login::finish(reply).await
+        }
         Action::Local => {
             let gateway = origin().ok();
             Ok(json!({
                 "configured": gateway.is_some(),
                 "origin": gateway,
                 "signed_in": vault::read("session-slot")?.is_some(),
+                "requires_2fa": CHALLENGE.lock().await.is_some(),
                 "claude_code": managed::local(Tool::ClaudeCode),
                 "codex_cli": managed::local(Tool::CodexCli)
             }))
@@ -293,6 +351,7 @@ pub(crate) async fn onebridge_action(request: Action) -> Result<Value, String> {
                 vault::remove(name)?;
             }
             *CHALLENGE.lock().await = None;
+            login::clear().await?;
             Ok(Value::Null)
         }
         Action::Login { email, password } => {
@@ -306,13 +365,7 @@ pub(crate) async fn onebridge_action(request: Action) -> Result<Value, String> {
                 )
                 .await
                 .map_err(|error| error.reason)?;
-            if reply["requires_2fa"].as_bool() == Some(true) {
-                let token = reply["temp_token"].as_str().ok_or("缺少两步验证会话")?;
-                *CHALLENGE.lock().await = Some(token.to_owned());
-                return Ok(json!({"challenge": true}));
-            }
-            store_session(&reply)?;
-            Ok(json!({"challenge": false}))
+            login::finish(reply).await
         }
         Action::Verify { code } => {
             let mut challenge = CHALLENGE.lock().await;

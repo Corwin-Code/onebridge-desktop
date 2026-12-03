@@ -34,3 +34,7 @@ pnpm test:unit
 界面开发使用 `pnpm dev:renderer`。原生应用使用独立的 OneBridge 数据目录和钥匙串。两种 CLI 的真实配置属于用户，联调使用独立系统测试账户运行 `pnpm dev`，并核对数据库及 CLI 文件的实际路径。Rust 侧按 CI 安装平台依赖与 cargo-nextest 后运行 `cargo nextest run --manifest-path src-tauri/Cargo.toml --profile ci`。[Provider 用例](../../src-tauri/tests/integration/provider_service.rs) · [Codex 配置用例](../../src-tauri/tests/integration/golden/codex_red_lines.rs)
 
 `origin` 指向 OneBridge，初次克隆后若缺少 `upstream`，执行 `git remote add upstream https://github.com/farion1231/cc-switch.git`。在同步分支合入选定的上游提交，记录上游 SHA、候选提交 SHA 和实际执行的 CI 作业。每次同步在同一候选提交运行原项目测试，PR 4 接入后还要运行上表的 OneBridge 专项回归。涉及 Windows 文件权限、macOS 钥匙串或升级器的变更需在对应平台验收。
+
+## 桌面施工原型与新增交互
+
+登录、顶栏外观、双工具接入及原型摘要见 [PR 4 增量实施计划](pr4-implementation.md)。原型的演示数据由真实的控制面响应替换。

@@ -1,0 +1,21 @@
+# PR 4 增量实施计划 · 登录、外观与双工具接入
+
+桌面视觉和交互以私有 `docs-local/onebridge/` 中的《OneBridge Desktop — 0.1.0-draft.2 精确对齐 V1 施工原型》为基准，SHA-256 为 `1eb547954b3147170419e4319ed0c6d71efbde2a2c0eec574393bd8c05f32dfc`。以登录窗口、简洁版工具卡、账户与账单、原生扫码、体检及专业版入口为逐屏对照项。模拟登录、二维码和原型示例数字均需接实际控制面。认证变化使用服务端独立版本化的 draft.3 快照。[服务端契约](https://github.com/Corwin-Code/onebridge-server/blob/onebridge/v1-rollout/contracts/onebridge/v1/draft.3/openapi.json)
+
+| 增量 | 工程入口 | 交付与验证 |
+| --- | --- | --- |
+| 登录窗口 | `src/components/OneBridgeExperience.tsx`、`src-tauri/src/onebridge/control.rs` | 默认邮箱加六位验证码，提供发送、冷却、重发及验证。保留密码第二页。新邮箱首次成功自动注册，站点要求邀请时就地补齐。仅 `requires_2fa` 展示 TOTP。未部署新能力的服务端仍有可用的密码入口。 |
+| GitHub / Google | 原生控制命令、`src-tauri/src/lib.rs` 深链分派、`onebridge/vault.rs` | 底部展示提供方入口和启用状态。用系统默认浏览器启动；原生生成并保存 verifier、state、provider 与过期时间，冷启动/已打开/单实例转交均能回到同一笔事务。匹配 `onebridge://auth/callback` 后处理成功、取消、过期和重复回调。只有状态或错误传给 WebView。系统凭据库保管会话。 |
+| 三态顶栏 | 主窗口、专业版共用主题提供器、托盘与启动页 | `onebridge.themeMode` 取 `system / light / dark`，默认跟随系统；监听 `prefers-color-scheme`。本地 `onebridge.experienceMode` 管理简洁/专业，两者可独立组合。冷启动、系统切换、托盘和两窗口一致，CLI 文件和服务端绑定无写入。 |
+| 一键接通全部工具 | 简洁版复用逐工具的原生接管、恢复与设备查询 | “Claude Code”和“Codex（CLI / 桌面端通用）”共用一个入口。每个工具保留单独的就绪状态、模型与绑定。已接通跳过，有可用模型的工具分别提交。逐项展示成功/失败，并能重试单项。既有绑定冲突交给显式找回/轮换。 |
+| 原生文件与协议 | `src-tauri/src/onebridge/managed.rs` 及单工具接管日志 | Claude 写 `~/.claude/settings.json`，走 Messages；Codex 写有效本地配置目录下的 `config.toml`，走 Responses。共用同一 Codex 用户配置的 CLI 与桌面各重启验证。明确提示“重启 Codex 生效”。保持 `auth.json`、未知 TOML 段落及外部变更冲突确认。 |
+
+默认本机 Codex 用户目录是 `~/.codex`。桌面启动的 GUI 可能缺少终端环境变量，托管配置应能仅凭所写原生文件连接。显式 `CODEX_HOME`、受管策略、项目覆盖及 WSL/SSH 远程环境可能解析到其他有效配置；体检展示实际目标文件，分开验证。一个 Codex 工具绑定服务于读取同一文件的两个本机客户端。Claude 和 Codex 仍各用 `(installation_id, tool)` 绑定，各自可吊销。[Codex 配置说明](https://developers.openai.com/codex/config-basic/)
+
+## 逐项验收
+
+1. 在两个系统分别测新/老邮箱、错误码、重发、限频、过期、同码并发，以及注册关闭时已有账号登录。未开启 TOTP 看不到输入框，开启时三个登录入口均完成挑战后才有会话。
+2. 每个提供方在两个系统各测一次打开默认浏览器到返回桌面的往返。覆盖应用已退出、取消、回调延迟/重复、错 state 和错 verifier。用合成凭据检查 SQLite、日志、导出、诊断及请求 URL。凭据库不可用时给用户可恢复的失败状态。
+3. 顶栏分别选三种外观，切换两种体验模式再重启。跟随系统时实时生效，显式值覆盖系统变化。比较前后两份 CLI 配置摘要与设备绑定列表。
+4. 从两份带用户配置的文件开始接通全部工具。故意让第二项发生普通文件冲突，第一项仍能调用，重试只处理失败项。单独吊销 Claude 后，同一 Codex 配置下的两个客户端仍按其绑定工作。退出 OneBridge，在新终端和重启后的 Codex 桌面实测原生工具往返，再逐项恢复。
+5. Web 入口对照服务端商业控制台原型，与桌面共享价目、订单和账单数据。签名、公证和真实供应商验收记录按候选版本归档。[桌面候选版验收](invitation-build.md)

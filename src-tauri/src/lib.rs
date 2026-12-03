@@ -321,6 +321,15 @@ fn handle_deeplink_url(
         return false;
     }
 
+    if crate::onebridge::control::login::handle_link(app, url_str) {
+        if focus_main_window {
+            if let Some(window) = app.get_webview_window("main") {
+                tray::reveal_main_window(&window, "onebridge-login");
+            }
+        }
+        return true;
+    }
+
     log::info!(
         "✓ Deep link URL detected from {source}: {}",
         url_for_log(url_str)

@@ -12,21 +12,24 @@ def main():
                         help="verify the committed bytes of the checked-out, pinned Git revision")
     args = parser.parse_args()
     lock = json.loads((Path(__file__).resolve().parents[2] / "contracts/onebridge/lock.json").read_text())
+    contracts = [lock, lock["desktop_auth"]] if args.server.is_dir() else [lock]
     if args.pinned_commit:
         git = ["git", "-C", str(args.server)]
         revision = subprocess.check_output(git + ["rev-parse", "HEAD"], text=True).strip()
         if revision != lock["commit"]:
             raise SystemExit("Wrong server revision for the desktop contract lock")
-        raw = subprocess.check_output(git + ["cat-file", "blob", revision + ":" + lock["path"]])
-    else:
-        path = args.server / lock["path"] if args.server.is_dir() else args.server
-        raw = path.read_bytes()
-    contract = json.loads(raw)
-    if (hashlib.sha256(raw).hexdigest(), contract["info"]["version"], contract["openapi"]) != (
-        lock["sha256"], lock["version"], lock["openapi"]
-    ):
-        raise SystemExit("OneBridge contract version or SHA-256 mismatch")
-    print(f'{lock["version"]} OpenAPI {lock["openapi"]} SHA-256 {lock["sha256"]}')
+    for expected in contracts:
+        if args.pinned_commit:
+            raw = subprocess.check_output(git + ["cat-file", "blob", revision + ":" + expected["path"]])
+        else:
+            path = args.server / expected["path"] if args.server.is_dir() else args.server
+            raw = path.read_bytes()
+        contract = json.loads(raw)
+        observed = hashlib.sha256(raw).hexdigest(), contract["info"]["version"], contract["openapi"]
+        if observed != (expected["sha256"], expected["version"], expected["openapi"]):
+            raise SystemExit("OneBridge contract version or SHA-256 mismatch: " + expected["path"])
+        print(f'{expected["version"]} OpenAPI {expected["openapi"]} SHA-256 {expected["sha256"]}')
+
 
 if __name__ == "__main__":
     main()
