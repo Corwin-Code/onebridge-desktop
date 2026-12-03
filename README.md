@@ -1,3 +1,5 @@
+> **OneBridge Desktop** starts from CC Switch. The V1 release plan covers Claude Code and Codex CLI, a separate application identity and a signed OneBridge update channel. For local development, install dependencies with `pnpm install --frozen-lockfile` and run `pnpm test:unit`. [OneBridge V1 contract](https://github.com/Corwin-Code/onebridge-server/blob/main/contracts/onebridge/v1/openapi.json)
+
 <div align="center">
 
 # CC Switch
