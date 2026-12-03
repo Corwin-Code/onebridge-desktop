@@ -283,7 +283,11 @@ impl Database {
     {
         validate_sql_import_size(sql_raw.len() as u64, MAX_SQL_IMPORT_BYTES)?;
         let sql_content = sql_raw.trim_start_matches('\u{feff}');
-        if crate::onebridge::contains_key(sql_content.as_bytes()) {return Err(AppError::Config("导入包含托管设备凭据，请重新导出脱敏备份".into()));}
+        if crate::onebridge::contains_key(sql_content.as_bytes()) {
+            return Err(AppError::Config(
+                "导入包含托管设备凭据，请重新导出脱敏备份".into(),
+            ));
+        }
         Self::validate_cc_switch_sql_export(sql_content)?;
 
         // 在临时数据库执行导入，确保失败不会污染主库

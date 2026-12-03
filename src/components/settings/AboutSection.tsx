@@ -152,7 +152,9 @@ export function AboutSection({
   }, [t, updateInfo?.availableVersion, version]);
 
   const handleOpenGithub = useCallback(() => {
-    void settingsApi.openExternal("https://github.com/Corwin-Code/onebridge-desktop");
+    void settingsApi.openExternal(
+      "https://github.com/Corwin-Code/onebridge-desktop",
+    );
   }, []);
 
   const handleDismissStarPrompt = useCallback(() => {
