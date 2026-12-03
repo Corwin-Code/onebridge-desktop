@@ -39,7 +39,6 @@ jobs:
       - run: corepack enable
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
-      - run: pnpm test:unit --minWorkers=1 --maxWorkers=2
       - run: pnpm build:renderer
       - name: Cache native dependencies
         uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6
@@ -47,11 +46,6 @@ jobs:
           workspaces: src-tauri -> target
           shared-key: backend-v3
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      - name: Native configuration, backups, upstream and managed CLI tests
-        working-directory: src-tauri
-        env:
-          CC_SWITCH_TEST_HOME: ${{ runner.temp }}/onebridge-isolated-user
-        run: cargo test --locked --lib --tests
       - name: Check macOS bundle identity and local signature
         if: runner.os == 'macOS'
         shell: bash
@@ -99,3 +93,9 @@ jobs:
           }
           $remaining = Get-Item -LiteralPath $protocol -ErrorAction SilentlyContinue
           if ((Test-Path $binary) -or ($remaining -and $remaining.GetValue(''))) { throw 'Uninstall left an executable or active protocol handler' }
+      - name: Native configuration, backups, upstream and managed CLI tests
+        working-directory: src-tauri
+        env:
+          CC_SWITCH_TEST_HOME: ${{ runner.temp }}/onebridge-isolated-user
+        run: cargo test --locked --lib --tests
+      - run: pnpm test:unit --minWorkers=1 --maxWorkers=2
