@@ -213,23 +213,33 @@ pub(super) fn read(folder: &Path, tool: Tool, pass: &str) -> Result<Option<Journ
         .map(Some)
         .map_err(|_| "无效的恢复记录".into())
 }
+pub(super) struct BoundProvider<'a> {
+    pub origin: &'a str,
+    pub key: &'a str,
+    pub model: &'a str,
+    pub binding_id: &'a str,
+}
+
 pub(super) fn install(
     folder: &Path,
     target: &Path,
     tool: Tool,
-    origin: &str,
-    key: &str,
-    model: &str,
-    binding: &str,
+    provider: BoundProvider<'_>,
     pass: &str,
 ) -> Result<(), String> {
     if read(folder, tool, pass)?.is_some() {
         return Err("请先恢复此工具的已有接管".into());
     }
     let old = contents(target)?;
-    let new = patched(tool, old.as_deref(), origin, key, model)?;
+    let new = patched(
+        tool,
+        old.as_deref(),
+        provider.origin,
+        provider.key,
+        provider.model,
+    )?;
     let j = Journal {
-        binding: binding.into(),
+        binding: provider.binding_id.into(),
         path: target.into(),
         original: old,
         installed: digest(&new),
@@ -343,10 +353,12 @@ mod tests {
                 tmp.path(),
                 &path,
                 tool,
-                "https://gateway.invalid",
-                &key,
-                "fixture",
-                "binding",
+                BoundProvider {
+                    origin: "https://gateway.invalid",
+                    key: &key,
+                    model: "fixture",
+                    binding_id: "binding",
+                },
                 pass,
             )
             .unwrap();

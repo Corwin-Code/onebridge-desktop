@@ -52,3 +52,36 @@ jobs:
         env:
           CC_SWITCH_TEST_HOME: ${{ runner.temp }}/onebridge-isolated-user
         run: cargo test --locked --lib --tests
+      - name: Check macOS bundle identity and local signature
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          pnpm tauri build --debug --bundles app
+          app=src-tauri/target/debug/bundle/macos/OneBridge.app
+          test "$(plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist")" = io.github.corwin-code.onebridge
+          test "$(plutil -extract CFBundleURLTypes.0.CFBundleURLSchemes.0 raw "$app/Contents/Info.plist")" = onebridge
+          codesign --force --sign - --identifier io.github.corwin-code.onebridge "$app"
+          codesign --verify --deep --strict "$app"
+      - name: Install and remove the Windows MSI on the runner
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          pnpm tauri build --debug --bundles msi
+          if ($LASTEXITCODE -ne 0) { throw 'MSI build failed' }
+          $packages = @(Get-ChildItem src-tauri/target/debug/bundle/msi/*.msi)
+          if ($packages.Count -ne 1) { throw 'Expected exactly one MSI' }
+          $package = $packages[0].FullName
+          $folder = Join-Path $env:RUNNER_TEMP 'OneBridge install test'
+          $binary = Join-Path $folder 'onebridge.exe'
+          $protocol = 'HKCU:\Software\Classes\onebridge\shell\open\command'
+          $result = Start-Process msiexec.exe -Wait -PassThru -ArgumentList "/i `"$package`" /qn /norestart INSTALLDIR=`"$folder`" CREATEDESKTOPSHORTCUT=0"
+          if ($result.ExitCode -ne 0) { throw "MSI install failed with $($result.ExitCode)" }
+          try {
+            if ((Get-FileHash $binary).Hash -ne (Get-FileHash src-tauri/target/debug/onebridge.exe).Hash) { throw 'Installed executable mismatch' }
+            $command = (Get-Item -LiteralPath $protocol).GetValue('')
+            if (!$command -or !$command.Contains($binary, [StringComparison]::OrdinalIgnoreCase)) { throw 'onebridge protocol targets a different binary' }
+          } finally {
+            $result = Start-Process msiexec.exe -Wait -PassThru -ArgumentList "/x `"$package`" /qn /norestart"
+            if ($result.ExitCode -ne 0) { throw "MSI uninstall failed with $($result.ExitCode)" }
+          }
+          if ((Test-Path $binary) -or (Test-Path $protocol)) { throw 'Uninstall left an executable or active protocol handler' }

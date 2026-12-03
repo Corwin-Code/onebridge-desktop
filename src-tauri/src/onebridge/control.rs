@@ -271,50 +271,266 @@ fn bind_op(
 #[tauri::command]
 pub(crate) async fn onebridge_action(request: Action) -> Result<Value, String> {
     let _guard = SERIAL.lock().await;
-    match request{
- Action::Local=>Ok(json!({"configured":origin().is_ok(),"origin":origin().ok(),"signed_in":vault::read("session-slot")?.is_some(),"claude_code":managed::local(Tool::ClaudeCode),"codex_cli":managed::local(Tool::CodexCli)})),
- Action::Logout=>{for name in ["session-slot","access-a","access-b","refresh-a","refresh-b"]{vault::remove(name)?};*CHALLENGE.lock().await=None;Ok(Value::Null)},
- Action::Login{email,password}=>{let api=Api::new()?;let v=api.send(Method::POST,"/api/v1/auth/login",Some(&json!({"email":email,"password":password})),None,None).await.map_err(|e|e.reason)?;
- if v["requires_2fa"].as_bool()==Some(true){*CHALLENGE.lock().await=Some(v["temp_token"].as_str().ok_or("缺少两步验证会话")?.to_owned());return Ok(json!({"challenge":true}))}store_session(&v)?;Ok(json!({"challenge":false}))},
- Action::Verify{code}=>{let api=Api::new()?;let mut m=CHALLENGE.lock().await;let token=m.as_ref().ok_or("请重新登录")?;
- let v=api.send(Method::POST,"/api/v1/auth/login/2fa",Some(&json!({"temp_token":token,"totp_code":code})),None,None).await.map_err(|e|e.reason)?;store_session(&v)?;*m=None;Ok(Value::Null)},
- Action::Profile=>{let p=Api::new()?.call(Method::GET,"/api/v1/client/profile",None,None).await?;if p["contract_version"]!=env!("ONEBRIDGE_CONTRACT_VERSION")||p["credit_scale"]!=8||p["credit_currency"]!="CNY"{return Err("网关契约或币种不兼容".into())};Ok(p)},
- Action::Summary=>Api::new()?.call(Method::GET,"/api/v1/client/billing/summary",None,None).await,
- Action::Bindings=>Api::new()?.call(Method::GET,"/api/v1/client/devices",None,None).await,
- Action::Trial=>Api::new()?.call(Method::POST,"/api/v1/client/auth/trial",Some(&json!({"campaign_id":option_env!("ONEBRIDGE_TRIAL_CAMPAIGN_ID").unwrap_or("welcome")})),Some(&Uuid::new_v4().to_string())).await,
- Action::Order{product,method,operation}=>{if Uuid::parse_str(&operation).is_err(){return Err("订单操作标识无效".into())};Api::new()?.call(Method::POST,"/api/v1/client/topups",Some(&json!({"product_id":product,"method":method})),Some(&operation)).await},
- Action::OrderStatus{id}=>{if !valid_id(&id){return Err("订单号无效".into())};Api::new()?.call(Method::GET,&format!("/api/v1/client/topups/{id}"),None,None).await},
- Action::Revoke{id}=>{if Uuid::parse_str(&id).is_err(){return Err("绑定 ID 无效".into())};Api::new()?.call(Method::DELETE,&format!("/api/v1/client/devices/{id}"),None,None).await},
- Action::Ping{tool}=>{
-     let (body,key)=if let Some(tool)=tool {
-        let j=managed::read(&managed::root(),tool,&managed::password()?)?.ok_or("工具未接管")?;
-        let key=managed::actual_key(&j,tool)?;
-        (Some(json!({"binding_id":j.binding})),Some(key))
-     }else{(None,None)};
-     Api::new()?.call_checked(Method::POST,"/api/v1/client/diagnostics/ping",body.as_ref(),None,key.as_deref()).await
- },
- Action::Takeover{tool,model,expected}=>{
- let api=Api::new()?;let folder=managed::root();let pass=managed::password()?;
- if managed::read(&folder,tool,&pass)?.is_some(){return Err("请先恢复当前工具".into())}
- if expected.as_deref().is_some_and(|s|Uuid::parse_str(s).is_err()){return Err("绑定 ID 无效".into())}
- let profile=api.call(Method::GET,"/api/v1/client/profile",None,None).await?;
- if profile["contract_version"]!=env!("ONEBRIDGE_CONTRACT_VERSION")||profile["credit_currency"]!="CNY"||!profile["routes"].as_array().is_some_and(|a|a.iter().any(|v|v["model"]==model&&v["tool"]==tool.name())){return Err("此模型线路尚未开放".into())}
- let (record,op)=bind_op(&folder,tool,&expected)?;
- let mut body=json!({"installation_id":managed::installation()?,"tool":tool.name(),"label":"OneBridge Desktop"});if let Some(id)=expected{body["rotate"]=json!(true);body["expected_binding_id"]=json!(id)}
- let v=api.call(Method::POST,"/api/v1/client/devices/bind",Some(&body),Some(&op)).await?;
- let id=v["binding_id"].as_str().filter(|s|Uuid::parse_str(s).is_ok()).ok_or("无效的设备绑定")?;
- let key=v["device_api_key"].as_str().ok_or("缺少设备凭据")?;
- if v["gateway_origin"].as_str().map(|s|s.trim_end_matches('/'))!=Some(api.base.as_str()){return Err("网关归属不一致".into())}
- if let Err(e)=managed::install(&folder,&tool.path(),tool,&api.base,key,&model,id,&pass){
-   if api.call(Method::DELETE,&format!("/api/v1/client/devices/{id}"),None,None).await.is_ok(){let _=std::fs::remove_file(record);}
-   return Err(e)
- }
- std::fs::remove_file(record).map_err(|_|"接管已写入，绑定操作记录清理失败")?;Ok(json!({"binding_id":id}))
- },
- Action::Restore{tool}=>{let folder=managed::root();let j=managed::read(&folder,tool,&managed::password()?)?.ok_or("此工具没有恢复记录")?;
- managed::restore(&j)?;
- let revoked=if let Ok(api)=Api::new(){api.call(Method::DELETE,&format!("/api/v1/client/devices/{}",j.binding),None,None).await.is_ok()}else{false};
- if revoked{managed::forget(&folder,tool)?}Ok(json!({"restored":true,"revoked":revoked}))
- }
- }
+    match request {
+        Action::Local => {
+            let gateway = origin().ok();
+            Ok(json!({
+                "configured": gateway.is_some(),
+                "origin": gateway,
+                "signed_in": vault::read("session-slot")?.is_some(),
+                "claude_code": managed::local(Tool::ClaudeCode),
+                "codex_cli": managed::local(Tool::CodexCli)
+            }))
+        }
+        Action::Logout => {
+            for name in [
+                "session-slot",
+                "access-a",
+                "access-b",
+                "refresh-a",
+                "refresh-b",
+            ] {
+                vault::remove(name)?;
+            }
+            *CHALLENGE.lock().await = None;
+            Ok(Value::Null)
+        }
+        Action::Login { email, password } => {
+            let reply = Api::new()?
+                .send(
+                    Method::POST,
+                    "/api/v1/auth/login",
+                    Some(&json!({"email": email, "password": password})),
+                    None,
+                    None,
+                )
+                .await
+                .map_err(|error| error.reason)?;
+            if reply["requires_2fa"].as_bool() == Some(true) {
+                let token = reply["temp_token"].as_str().ok_or("缺少两步验证会话")?;
+                *CHALLENGE.lock().await = Some(token.to_owned());
+                return Ok(json!({"challenge": true}));
+            }
+            store_session(&reply)?;
+            Ok(json!({"challenge": false}))
+        }
+        Action::Verify { code } => {
+            let mut challenge = CHALLENGE.lock().await;
+            let token = challenge.as_ref().ok_or("请重新登录")?;
+            let reply = Api::new()?
+                .send(
+                    Method::POST,
+                    "/api/v1/auth/login/2fa",
+                    Some(&json!({"temp_token": token, "totp_code": code})),
+                    None,
+                    None,
+                )
+                .await
+                .map_err(|error| error.reason)?;
+            store_session(&reply)?;
+            *challenge = None;
+            Ok(Value::Null)
+        }
+        Action::Profile => {
+            let profile = Api::new()?
+                .call(Method::GET, "/api/v1/client/profile", None, None)
+                .await?;
+            if profile["contract_version"] != env!("ONEBRIDGE_CONTRACT_VERSION")
+                || profile["credit_scale"] != 8
+                || profile["credit_currency"] != "CNY"
+            {
+                return Err("网关契约或币种不兼容".into());
+            }
+            Ok(profile)
+        }
+        Action::Summary => {
+            Api::new()?
+                .call(Method::GET, "/api/v1/client/billing/summary", None, None)
+                .await
+        }
+        Action::Bindings => {
+            Api::new()?
+                .call(Method::GET, "/api/v1/client/devices", None, None)
+                .await
+        }
+        Action::Trial => {
+            let campaign = option_env!("ONEBRIDGE_TRIAL_CAMPAIGN_ID").unwrap_or("welcome");
+            Api::new()?
+                .call(
+                    Method::POST,
+                    "/api/v1/client/auth/trial",
+                    Some(&json!({"campaign_id": campaign})),
+                    Some(&Uuid::new_v4().to_string()),
+                )
+                .await
+        }
+        Action::Order {
+            product,
+            method,
+            operation,
+        } => {
+            if Uuid::parse_str(&operation).is_err() {
+                return Err("订单操作标识无效".into());
+            }
+            Api::new()?
+                .call(
+                    Method::POST,
+                    "/api/v1/client/topups",
+                    Some(&json!({"product_id": product, "method": method})),
+                    Some(&operation),
+                )
+                .await
+        }
+        Action::OrderStatus { id } => {
+            if !valid_id(&id) {
+                return Err("订单号无效".into());
+            }
+            Api::new()?
+                .call(
+                    Method::GET,
+                    &format!("/api/v1/client/topups/{id}"),
+                    None,
+                    None,
+                )
+                .await
+        }
+        Action::Revoke { id } => {
+            if Uuid::parse_str(&id).is_err() {
+                return Err("绑定 ID 无效".into());
+            }
+            Api::new()?
+                .call(
+                    Method::DELETE,
+                    &format!("/api/v1/client/devices/{id}"),
+                    None,
+                    None,
+                )
+                .await
+        }
+        Action::Ping { tool } => {
+            let (body, key) = if let Some(tool) = tool {
+                let journal = managed::read(&managed::root(), tool, &managed::password()?)?
+                    .ok_or("工具未接管")?;
+                let key = managed::actual_key(&journal, tool)?;
+                (Some(json!({"binding_id": journal.binding})), Some(key))
+            } else {
+                (None, None)
+            };
+            Api::new()?
+                .call_checked(
+                    Method::POST,
+                    "/api/v1/client/diagnostics/ping",
+                    body.as_ref(),
+                    None,
+                    key.as_deref(),
+                )
+                .await
+        }
+        Action::Takeover {
+            tool,
+            model,
+            expected,
+        } => {
+            let api = Api::new()?;
+            let folder = managed::root();
+            let pass = managed::password()?;
+            if managed::read(&folder, tool, &pass)?.is_some() {
+                return Err("请先恢复当前工具".into());
+            }
+            if expected
+                .as_deref()
+                .is_some_and(|id| Uuid::parse_str(id).is_err())
+            {
+                return Err("绑定 ID 无效".into());
+            }
+            let profile = api
+                .call(Method::GET, "/api/v1/client/profile", None, None)
+                .await?;
+            let allowed = profile["routes"].as_array().is_some_and(|routes| {
+                routes
+                    .iter()
+                    .any(|route| route["model"] == model && route["tool"] == tool.name())
+            });
+            if profile["contract_version"] != env!("ONEBRIDGE_CONTRACT_VERSION")
+                || profile["credit_currency"] != "CNY"
+                || profile["credit_scale"] != 8
+                || !allowed
+            {
+                return Err("此模型线路尚未开放".into());
+            }
+            let (record, operation) = bind_op(&folder, tool, &expected)?;
+            let mut body = json!({
+                "installation_id": managed::installation()?, "tool": tool.name(), "label": "OneBridge Desktop"
+            });
+            if let Some(id) = expected {
+                body["rotate"] = json!(true);
+                body["expected_binding_id"] = json!(id);
+            }
+            let reply = api
+                .call(
+                    Method::POST,
+                    "/api/v1/client/devices/bind",
+                    Some(&body),
+                    Some(&operation),
+                )
+                .await?;
+            let id = reply["binding_id"]
+                .as_str()
+                .filter(|id| Uuid::parse_str(id).is_ok())
+                .ok_or("无效的设备绑定")?;
+            let key = reply["device_api_key"].as_str().ok_or("缺少设备凭据")?;
+            if reply["gateway_origin"]
+                .as_str()
+                .map(|s| s.trim_end_matches('/'))
+                != Some(api.base.as_str())
+            {
+                return Err("网关归属不一致".into());
+            }
+            let provider = managed::BoundProvider {
+                origin: &api.base,
+                key,
+                model: &model,
+                binding_id: id,
+            };
+            if let Err(error) = managed::install(&folder, &tool.path(), tool, provider, &pass) {
+                if api
+                    .call(
+                        Method::DELETE,
+                        &format!("/api/v1/client/devices/{id}"),
+                        None,
+                        None,
+                    )
+                    .await
+                    .is_ok()
+                {
+                    let _ = std::fs::remove_file(record);
+                }
+                return Err(error);
+            }
+            std::fs::remove_file(record).map_err(|_| "接管已写入，绑定操作记录清理失败")?;
+            Ok(json!({"binding_id": id}))
+        }
+        Action::Restore { tool } => {
+            let folder = managed::root();
+            let journal =
+                managed::read(&folder, tool, &managed::password()?)?.ok_or("此工具没有恢复记录")?;
+            managed::restore(&journal)?;
+            let revoked = match Api::new() {
+                Ok(api) => api
+                    .call(
+                        Method::DELETE,
+                        &format!("/api/v1/client/devices/{}", journal.binding),
+                        None,
+                        None,
+                    )
+                    .await
+                    .is_ok(),
+                Err(_) => false,
+            };
+            if revoked {
+                managed::forget(&folder, tool)?;
+            }
+            Ok(json!({"restored": true, "revoked": revoked}))
+        }
+    }
 }

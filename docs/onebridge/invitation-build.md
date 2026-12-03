@@ -8,6 +8,10 @@
 
 运行 `pnpm test:unit`、`pnpm typecheck`、`pnpm build:renderer`，然后在 src-tauri 运行 `cargo test --locked --lib --tests`。CI 在同一桌面提交上校验锁文件并运行两个系统的测试。需要重点核验备份、SQLite/WAL、云同步 SQL、导出、日志以及诊断结果中是否出现完整的合成设备 Key。
 
+GitHub 普通候选检查还会在 macOS 构建调试应用，检查标识、深链和本地签名。在 Windows 临时 runner 上构建 MSI，静默安装到独立位置，核对已安装可执行文件摘要与协议处理器，卸载后核对两者都已移除。两项检查不需要生产凭据。
+
+首个应用版本 `0.1.0-alpha.1` 对应的 Windows Installer ProductVersion 为 `0.0.1`。首发前的后续预览包依次使用 `0.0.2`、`0.0.3`，正式 `0.1.0` 使用 `0.1.0`。发布时更新 WiX 数字版本并保留现有 UpgradeCode，升级演练覆盖上一份已发包。
+
 ## 签名候选包
 
 手动工作流使用独立的 `onebridge-signing` 环境。构建需要自有更新公钥和私钥、网关地址、macOS Developer ID 身份及公证资料，或 Windows 签名证书与时间戳服务。证书设施采用硬件签名时，替换工作流中的 PFX 签名步骤并保留产物验签。工作流上传候选安装包供人工验收。更新源指向本项目的 GitHub Release；正式投放前应核对更新清单、版本、架构、包签名、对应下载地址，演练旧版升级。禁用未配置公钥构建的自更新。

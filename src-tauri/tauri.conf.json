@@ -48,6 +48,7 @@
     ],
     "windows": {
       "wix": {
+        "version": "0.0.1",
         "template": "wix/per-user-main.wxs",
         "upgradeCode": "a090ee8c-693a-48ee-91bf-b0a96d24caf9"
       }
