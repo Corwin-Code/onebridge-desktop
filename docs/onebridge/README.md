@@ -29,6 +29,6 @@ pnpm typecheck
 pnpm test:unit
 ```
 
-本机交互开发用 `pnpm dev`。Rust 侧按 CI 安装平台依赖与 cargo-nextest 后运行 `cargo nextest run --manifest-path src-tauri/Cargo.toml --profile ci`。Provider 和 Codex 配置回归可从已有集成用例开始。[Provider 用例](../../src-tauri/tests/integration/provider_service.rs) · [Codex 配置用例](../../src-tauri/tests/integration/golden/codex_red_lines.rs)
+界面开发使用 `pnpm dev:renderer`。需要原生文件、SQLite 或钥匙串时，用独立的系统测试账户运行 `pnpm dev`，先核对数据库及两种 CLI 配置的实际路径。当前基线会读取原版 CC-Switch 的目录偏好，个人日常账户可能已有同名数据库。Rust 侧按 CI 安装平台依赖与 cargo-nextest 后运行 `cargo nextest run --manifest-path src-tauri/Cargo.toml --profile ci`。[Provider 用例](../../src-tauri/tests/integration/provider_service.rs) · [Codex 配置用例](../../src-tauri/tests/integration/golden/codex_red_lines.rs)
 
 `origin` 指向 OneBridge，初次克隆后若缺少 `upstream`，执行 `git remote add upstream https://github.com/farion1231/cc-switch.git`。在同步分支合入选定的上游提交，记录上游 SHA、候选提交 SHA 和实际执行的 CI 作业。每次同步在同一候选提交运行原项目测试，PR 4 接入后还要运行上表的 OneBridge 专项回归。涉及 Windows 文件权限、macOS 钥匙串或升级器的变更需在对应平台验收。
