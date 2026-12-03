@@ -97,5 +97,7 @@ jobs:
         working-directory: src-tauri
         env:
           CC_SWITCH_TEST_HOME: ${{ runner.temp }}/onebridge-isolated-user
-        run: cargo test --locked --lib --tests
+        run: |
+          python -c "import os; from pathlib import Path; Path(os.environ['CC_SWITCH_TEST_HOME']).mkdir(parents=True, exist_ok=True)"
+          cargo test --locked --lib --tests -- --test-threads=1
       - run: pnpm test:unit --minWorkers=1 --maxWorkers=2
