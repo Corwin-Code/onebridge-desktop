@@ -71,13 +71,19 @@ jobs:
           $packages = @(Get-ChildItem src-tauri/target/debug/bundle/msi/*.msi)
           if ($packages.Count -ne 1) { throw 'Expected exactly one MSI' }
           $package = $packages[0].FullName
+          # Tauri adds an MSI marker while bundling, then restores the standalone executable.
+          $image = Join-Path $env:RUNNER_TEMP 'OneBridge MSI image'
+          $extract = Start-Process msiexec.exe -Wait -PassThru -ArgumentList "/a `"$package`" /qn TARGETDIR=`"$image`""
+          if ($extract.ExitCode -ne 0) { throw "MSI extraction failed with $($extract.ExitCode)" }
+          $payload = @(Get-ChildItem -LiteralPath $image -Recurse -Filter onebridge.exe -File)
+          if ($payload.Count -ne 1) { throw 'Expected exactly one packaged executable' }
           $folder = Join-Path $env:RUNNER_TEMP 'OneBridge install test'
           $binary = Join-Path $folder 'onebridge.exe'
           $protocol = 'HKCU:\Software\Classes\onebridge\shell\open\command'
           $result = Start-Process msiexec.exe -Wait -PassThru -ArgumentList "/i `"$package`" /qn /norestart INSTALLDIR=`"$folder`" CREATEDESKTOPSHORTCUT=0"
           if ($result.ExitCode -ne 0) { throw "MSI install failed with $($result.ExitCode)" }
           try {
-            if ((Get-FileHash $binary).Hash -ne (Get-FileHash src-tauri/target/debug/onebridge.exe).Hash) { throw 'Installed executable mismatch' }
+            if ((Get-FileHash $binary).Hash -ne (Get-FileHash $payload[0].FullName).Hash) { throw 'Installed executable differs from the MSI payload' }
             $command = (Get-Item -LiteralPath $protocol).GetValue('')
             if (!$command -or !$command.Contains($binary, [StringComparison]::OrdinalIgnoreCase)) { throw 'onebridge protocol targets a different binary' }
           } finally {
