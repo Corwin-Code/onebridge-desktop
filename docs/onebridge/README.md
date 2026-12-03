@@ -21,7 +21,7 @@
 
 ## 本地开发与上游同步
 
-从仓库根目录开始。Node 和 Rust 版本分别由 `.node-version` 与 `rust-toolchain.toml` 固定，pnpm 版本取 `package.json` 的 `packageManager`。运行桌面需要 Tauri 对应平台的系统依赖。[工程配置](../../package.json) · [三平台 CI](../../.github/workflows/ci.yml)
+从仓库根目录开始。本地 Node 由 `.node-version` 固定为 22.12.0，`package.json` 的 `packageManager` 固定 pnpm 10.12.3，Rust 工具链由 `rust-toolchain.toml` 指定为 1.95。安装依赖前核对 `node --version` 和 `pnpm --version`。复现 GitHub 前端作业时使用工作流指定的 Node 20。运行桌面需要 Tauri 对应平台的系统依赖。[工程配置](../../package.json) · [三平台 CI](../../.github/workflows/ci.yml)
 
 ```sh
 pnpm install --frozen-lockfile
