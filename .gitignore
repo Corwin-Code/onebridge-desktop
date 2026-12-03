@@ -9,6 +9,8 @@ release/
 .npmrc
 CLAUDE.md
 AGENTS.md
+!/AGENTS.md
+/docs-local/
 GEMINI.md
 /.claude
 /.codex

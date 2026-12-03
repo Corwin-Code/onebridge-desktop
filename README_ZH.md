@@ -1,5 +1,7 @@
 > **OneBridge Desktop** 基于 CC Switch。V1 计划接入 Claude Code 和 Codex CLI，并使用独立的应用标识和签名更新通道。本地开发先运行 `pnpm install --frozen-lockfile` 安装锁定的依赖，再用 `pnpm test:unit` 运行测试。[OneBridge V1 契约](https://github.com/Corwin-Code/onebridge-server/blob/main/contracts/onebridge/v1/openapi.json)
 
+[OneBridge 桌面工程交接与发行验收](docs/onebridge/README.md)
+
 <div align="center">
 
 # CC Switch
