@@ -85,9 +85,17 @@ jobs:
           try {
             if ((Get-FileHash $binary).Hash -ne (Get-FileHash $payload[0].FullName).Hash) { throw 'Installed executable differs from the MSI payload' }
             $command = (Get-Item -LiteralPath $protocol).GetValue('')
-            if (!$command -or !$command.Contains($binary, [StringComparison]::OrdinalIgnoreCase)) { throw 'onebridge protocol targets a different binary' }
+            if ($command -notmatch '^"(?<exe>[^"]+)"\s+"%1"$') { throw 'Invalid onebridge protocol command' }
+            # The WiX registry field [!Path] can resolve to a short (8.3) path.
+            $handler = Get-Item -LiteralPath $Matches['exe']
+            $installed = Get-Item -LiteralPath $binary
+            $handlerID = fsutil.exe file queryfileid $handler.FullName
+            if ($LASTEXITCODE -ne 0 -or $handlerID -notmatch '0x[0-9a-f]+') { throw 'Cannot identify the registered executable' }
+            $installedID = fsutil.exe file queryfileid $installed.FullName
+            if ($LASTEXITCODE -ne 0 -or $handler.PSDrive.Root -ne $installed.PSDrive.Root -or $handlerID -ne $installedID) { throw 'onebridge protocol targets a different binary' }
           } finally {
             $result = Start-Process msiexec.exe -Wait -PassThru -ArgumentList "/x `"$package`" /qn /norestart"
             if ($result.ExitCode -ne 0) { throw "MSI uninstall failed with $($result.ExitCode)" }
           }
-          if ((Test-Path $binary) -or (Test-Path $protocol)) { throw 'Uninstall left an executable or active protocol handler' }
+          $remaining = Get-Item -LiteralPath $protocol -ErrorAction SilentlyContinue
+          if ((Test-Path $binary) -or ($remaining -and $remaining.GetValue(''))) { throw 'Uninstall left an executable or active protocol handler' }
