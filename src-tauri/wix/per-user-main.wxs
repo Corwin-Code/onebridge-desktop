@@ -53,9 +53,9 @@
              Newer tauri-plugin-updater versions only pass AUTOLAUNCHAPP while restart_after_install is
              enabled (the default). If that is ever turned off, an update install falls back to the polite
              close request and nothing is terminated. -->
-        <util:CloseApplication Id="TerminateAppForUpdate" Target="cc-switch.exe"
+        <util:CloseApplication Id="TerminateAppForUpdate" Target="onebridge.exe"
                                CloseMessage="no" TerminateProcess="0" RebootPrompt="no">AUTOLAUNCHAPP</util:CloseApplication>
-        <util:CloseApplication Id="CloseAppForInstall" Target="cc-switch.exe"
+        <util:CloseApplication Id="CloseAppForInstall" Target="onebridge.exe"
                                CloseMessage="yes" RebootPrompt="no">NOT AUTOLAUNCHAPP</util:CloseApplication>
 
         <!-- Whether the desktop shortcut is still there before this install runs (AppSearch runs before the old version is removed) -->
@@ -254,13 +254,13 @@
             </Component>
             {{/each~}}
             {{#if enable_elevated_update_task}}
-            <Component Id="UpdateTask" Guid="C492327D-9720-4CD5-8DB8-F09082AF44BE" Win64="$(var.Win64)">
+            <Component Id="UpdateTask" Guid="FDE3084A-416C-43E3-B63E-F537A32EB618" Win64="$(var.Win64)">
                 <File Id="UpdateTask" Source="update.xml" KeyPath="yes" Checksum="yes"/>
             </Component>
-            <Component Id="UpdateTaskInstaller" Guid="011F25ED-9BE3-50A7-9E9B-3519ED2B9932" Win64="$(var.Win64)">
+            <Component Id="UpdateTaskInstaller" Guid="AA236E49-D808-4B62-8C86-EE01157DB474" Win64="$(var.Win64)">
                 <File Id="UpdateTaskInstaller" Source="install-task.ps1" KeyPath="yes" Checksum="yes"/>
             </Component>
-            <Component Id="UpdateTaskUninstaller" Guid="D4F6CC3F-32DC-5FD0-95E8-782FFD7BBCE1" Win64="$(var.Win64)">
+            <Component Id="UpdateTaskUninstaller" Guid="9BA3B9EC-936E-44D5-A391-1C198736A908" Win64="$(var.Win64)">
                 <File Id="UpdateTaskUninstaller" Source="uninstall-task.ps1" KeyPath="yes" Checksum="yes"/>
             </Component>
             {{/if}}
@@ -273,7 +273,7 @@
 						  Target="[System64Folder]msiexec.exe"
 						  Arguments="/x [ProductCode]" />
 
-                <RemoveFile Id="RemoveUserProgramsFiles" Directory="TauriLocalAppDataPrograms" Name="*" On="uninstall" />
+                <RemoveFolder Id="RemoveOneBridgeProgramDir" Directory="INSTALLDIR" On="uninstall" />
                 <RemoveFolder Id="RemoveUserProgramsFolder" Directory="TauriLocalAppDataPrograms" On="uninstall" />
 
 				<RemoveFolder Id="INSTALLDIR"

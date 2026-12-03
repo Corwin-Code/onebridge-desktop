@@ -1,0 +1,42 @@
+name: OneBridge desktop candidate
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, windows-2022]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+      - name: Read the pinned server commit
+        id: contract
+        shell: bash
+        run: python -c "import json,os; open(os.environ['GITHUB_OUTPUT'],'a').write('ref='+json.load(open('contracts/onebridge/lock.json'))['commit']+'\n')"
+      - uses: actions/checkout@v6
+        with:
+          repository: Corwin-Code/onebridge-server
+          ref: ${{ steps.contract.outputs.ref }}
+          path: contract-source
+          persist-credentials: false
+      - run: python tools/onebridge/verify_contract.py contract-source
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm test:unit
+      - run: pnpm build:renderer
+      - name: Native configuration, backups, upstream and managed CLI tests
+        working-directory: src-tauri
+        env:
+          CC_SWITCH_TEST_HOME: ${{ runner.temp }}/onebridge-isolated-user
+        run: cargo test --locked --lib --tests

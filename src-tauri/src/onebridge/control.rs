@@ -1,0 +1,320 @@
+use super::{
+    managed::{self, Tool},
+    vault,
+};
+use futures::StreamExt;
+use reqwest::{Client, Method};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::{path::Path, time::Duration};
+use tokio::sync::Mutex;
+use uuid::Uuid;
+
+static SERIAL: Mutex<()> = Mutex::const_new(());
+static CHALLENGE: Mutex<Option<String>> = Mutex::const_new(None);
+#[derive(Deserialize)]
+#[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
+pub(crate) enum Action {
+    Local,
+    Login {
+        email: String,
+        password: String,
+    },
+    Verify {
+        code: String,
+    },
+    Logout,
+    Profile,
+    Summary,
+    Bindings,
+    Trial,
+    Ping {
+        tool: Option<Tool>,
+    },
+    Revoke {
+        id: String,
+    },
+    Takeover {
+        tool: Tool,
+        model: String,
+        expected: Option<String>,
+    },
+    Restore {
+        tool: Tool,
+    },
+    Order {
+        product: String,
+        method: String,
+        operation: String,
+    },
+    OrderStatus {
+        id: String,
+    },
+}
+pub(super) fn origin() -> Result<String, String> {
+    let raw = option_env!("ONEBRIDGE_GATEWAY_ORIGIN").ok_or("此构建尚未配置 OneBridge 网关")?;
+    let u = url::Url::parse(raw).map_err(|_| "网关地址无效")?;
+    if u.scheme() != "https"
+        || u.host_str().is_none()
+        || !u.username().is_empty()
+        || u.password().is_some()
+        || u.path() != "/"
+        || u.query().is_some()
+        || u.fragment().is_some()
+    {
+        return Err("网关地址无效".into());
+    }
+    Ok(u.origin().ascii_serialization())
+}
+#[derive(Serialize, Deserialize)]
+struct Session {
+    access: String,
+    refresh: Option<String>,
+}
+fn session() -> Result<Session, String> {
+    let slot = vault::read("session-slot")?.ok_or("请先登录")?;
+    if slot != "a" && slot != "b" {
+        return Err("登录状态无效".into());
+    }
+    Ok(Session {
+        access: vault::read(&format!("access-{slot}"))?.ok_or("请先登录")?,
+        refresh: vault::read(&format!("refresh-{slot}"))?,
+    })
+}
+fn store_session(data: &Value) -> Result<(), String> {
+    let access = data["access_token"]
+        .as_str()
+        .filter(|v| !v.is_empty())
+        .ok_or("网关缺少会话令牌")?;
+    let slot = if vault::read("session-slot")?.as_deref() == Some("a") {
+        "b"
+    } else {
+        "a"
+    };
+    vault::put(&format!("access-{slot}"), access)?;
+    if let Some(r) = data["refresh_token"].as_str() {
+        vault::put(&format!("refresh-{slot}"), r)?
+    } else {
+        vault::remove(&format!("refresh-{slot}"))?
+    }
+    vault::put("session-slot", slot)?;
+    let prev = if slot == "a" { "b" } else { "a" };
+    vault::remove(&format!("access-{prev}"))?;
+    vault::remove(&format!("refresh-{prev}"))
+}
+struct Api {
+    base: String,
+    http: Client,
+}
+struct ApiError {
+    status: u16,
+    reason: String,
+}
+impl Api {
+    fn new() -> Result<Self, String> {
+        Ok(Self {
+            base: origin()?,
+            http: Client::builder()
+                .redirect(reqwest::redirect::Policy::none())
+                .timeout(Duration::from_secs(15))
+                .build()
+                .map_err(|_| "无法初始化网络")?,
+        })
+    }
+    async fn send(
+        &self,
+        method: Method,
+        path: &str,
+        body: Option<&Value>,
+        bearer: Option<&str>,
+        op: Option<&str>,
+    ) -> Result<Value, ApiError> {
+        self.send_checked(method, path, body, bearer, op, None)
+            .await
+    }
+    async fn send_checked(
+        &self,
+        method: Method,
+        path: &str,
+        body: Option<&Value>,
+        bearer: Option<&str>,
+        op: Option<&str>,
+        device: Option<&str>,
+    ) -> Result<Value, ApiError> {
+        if device.is_some() && path != "/api/v1/client/diagnostics/ping" {
+            return Err(ApiError {
+                status: 400,
+                reason: "invalid diagnostic path".into(),
+            });
+        }
+        let fail = |status, reason: &str| ApiError {
+            status,
+            reason: reason.into(),
+        };
+        let mut req = self.http.request(method, format!("{}{}", self.base, path));
+        if let Some(key) = device {
+            req = req.header("x-api-key", key)
+        }
+        if path == "/api/v1/client/diagnostics/ping" {
+            req = req.header("session_id", Uuid::new_v4().to_string())
+        }
+        if let Some(t) = bearer {
+            req = req.bearer_auth(t)
+        };
+        if let Some(k) = op {
+            req = req.header("Idempotency-Key", k)
+        };
+        if let Some(v) = body {
+            req = req.json(v)
+        }
+        let res = req.send().await.map_err(|_| fail(0, "网关连接失败"))?;
+        let status = res.status();
+        if status.as_u16() == 204 {
+            return Ok(Value::Null);
+        }
+        let mut data = Vec::new();
+        let mut stream = res.bytes_stream();
+        while let Some(chunk) = stream.next().await {
+            let b = chunk.map_err(|_| fail(0, "网关响应中断"))?;
+            if data.len() + b.len() > 2 << 20 {
+                return Err(fail(0, "网关响应过大"));
+            };
+            data.extend_from_slice(&b)
+        }
+        let v: Value =
+            serde_json::from_slice(&data).map_err(|_| fail(status.as_u16(), "无效的网关响应"))?;
+        if !status.is_success() || v["code"].as_i64() != Some(0) {
+            let reason = v["reason"]
+                .as_str()
+                .filter(|s| {
+                    s.len() < 72 && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+                })
+                .unwrap_or("request_failed");
+            return Err(fail(status.as_u16(), reason));
+        };
+        Ok(v["data"].clone())
+    }
+    async fn call(
+        &self,
+        method: Method,
+        path: &str,
+        body: Option<&Value>,
+        op: Option<&str>,
+    ) -> Result<Value, String> {
+        self.call_checked(method, path, body, op, None).await
+    }
+    async fn call_checked(
+        &self,
+        method: Method,
+        path: &str,
+        body: Option<&Value>,
+        op: Option<&str>,
+        device: Option<&str>,
+    ) -> Result<Value, String> {
+        let s = session()?;
+        let first = self
+            .send_checked(method.clone(), path, body, Some(&s.access), op, device)
+            .await;
+        match first {
+            Ok(v) => Ok(v),
+            Err(e) if e.status == 401 && s.refresh.is_some() => {
+                let fresh = self
+                    .send(
+                        Method::POST,
+                        "/api/v1/auth/refresh",
+                        Some(&json!({"refresh_token":s.refresh})),
+                        None,
+                        None,
+                    )
+                    .await
+                    .map_err(|e| e.reason)?;
+                store_session(&fresh)?;
+                self.send_checked(method, path, body, Some(&session()?.access), op, device)
+                    .await
+                    .map_err(|e| e.reason)
+            }
+            Err(e) => Err(e.reason),
+        }
+    }
+}
+fn valid_id(v: &str) -> bool {
+    !v.is_empty()
+        && v.len() <= 100
+        && v.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
+}
+fn bind_op(
+    folder: &Path,
+    tool: Tool,
+    expected: &Option<String>,
+) -> Result<(std::path::PathBuf, String), String> {
+    let p = folder.join(format!(
+        "{}-{}-operation",
+        tool.name(),
+        expected.as_deref().unwrap_or("new")
+    ));
+    match std::fs::read_to_string(&p) {
+        Ok(s) => Ok((
+            p,
+            Uuid::parse_str(&s)
+                .map_err(|_| "绑定操作记录无效")?
+                .to_string(),
+        )),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            let s = Uuid::new_v4().to_string();
+            managed::private_write(&p, s.as_bytes())?;
+            Ok((p, s))
+        }
+        Err(_) => Err("无法读取绑定操作记录".into()),
+    }
+}
+#[tauri::command]
+pub(crate) async fn onebridge_action(request: Action) -> Result<Value, String> {
+    let _guard = SERIAL.lock().await;
+    match request{
+ Action::Local=>Ok(json!({"configured":origin().is_ok(),"origin":origin().ok(),"signed_in":vault::read("session-slot")?.is_some(),"claude_code":managed::local(Tool::ClaudeCode),"codex_cli":managed::local(Tool::CodexCli)})),
+ Action::Logout=>{for name in ["session-slot","access-a","access-b","refresh-a","refresh-b"]{vault::remove(name)?};*CHALLENGE.lock().await=None;Ok(Value::Null)},
+ Action::Login{email,password}=>{let api=Api::new()?;let v=api.send(Method::POST,"/api/v1/auth/login",Some(&json!({"email":email,"password":password})),None,None).await.map_err(|e|e.reason)?;
+ if v["requires_2fa"].as_bool()==Some(true){*CHALLENGE.lock().await=Some(v["temp_token"].as_str().ok_or("缺少两步验证会话")?.to_owned());return Ok(json!({"challenge":true}))}store_session(&v)?;Ok(json!({"challenge":false}))},
+ Action::Verify{code}=>{let api=Api::new()?;let mut m=CHALLENGE.lock().await;let token=m.as_ref().ok_or("请重新登录")?;
+ let v=api.send(Method::POST,"/api/v1/auth/login/2fa",Some(&json!({"temp_token":token,"totp_code":code})),None,None).await.map_err(|e|e.reason)?;store_session(&v)?;*m=None;Ok(Value::Null)},
+ Action::Profile=>{let p=Api::new()?.call(Method::GET,"/api/v1/client/profile",None,None).await?;if p["contract_version"]!=env!("ONEBRIDGE_CONTRACT_VERSION")||p["credit_scale"]!=8||p["credit_currency"]!="CNY"{return Err("网关契约或币种不兼容".into())};Ok(p)},
+ Action::Summary=>Api::new()?.call(Method::GET,"/api/v1/client/billing/summary",None,None).await,
+ Action::Bindings=>Api::new()?.call(Method::GET,"/api/v1/client/devices",None,None).await,
+ Action::Trial=>Api::new()?.call(Method::POST,"/api/v1/client/auth/trial",Some(&json!({"campaign_id":option_env!("ONEBRIDGE_TRIAL_CAMPAIGN_ID").unwrap_or("welcome")})),Some(&Uuid::new_v4().to_string())).await,
+ Action::Order{product,method,operation}=>{if Uuid::parse_str(&operation).is_err(){return Err("订单操作标识无效".into())};Api::new()?.call(Method::POST,"/api/v1/client/topups",Some(&json!({"product_id":product,"method":method})),Some(&operation)).await},
+ Action::OrderStatus{id}=>{if !valid_id(&id){return Err("订单号无效".into())};Api::new()?.call(Method::GET,&format!("/api/v1/client/topups/{id}"),None,None).await},
+ Action::Revoke{id}=>{if Uuid::parse_str(&id).is_err(){return Err("绑定 ID 无效".into())};Api::new()?.call(Method::DELETE,&format!("/api/v1/client/devices/{id}"),None,None).await},
+ Action::Ping{tool}=>{
+     let (body,key)=if let Some(tool)=tool {
+        let j=managed::read(&managed::root(),tool,&managed::password()?)?.ok_or("工具未接管")?;
+        let key=managed::actual_key(&j,tool)?;
+        (Some(json!({"binding_id":j.binding})),Some(key))
+     }else{(None,None)};
+     Api::new()?.call_checked(Method::POST,"/api/v1/client/diagnostics/ping",body.as_ref(),None,key.as_deref()).await
+ },
+ Action::Takeover{tool,model,expected}=>{
+ let api=Api::new()?;let folder=managed::root();let pass=managed::password()?;
+ if managed::read(&folder,tool,&pass)?.is_some(){return Err("请先恢复当前工具".into())}
+ if expected.as_deref().is_some_and(|s|Uuid::parse_str(s).is_err()){return Err("绑定 ID 无效".into())}
+ let profile=api.call(Method::GET,"/api/v1/client/profile",None,None).await?;
+ if profile["contract_version"]!=env!("ONEBRIDGE_CONTRACT_VERSION")||profile["credit_currency"]!="CNY"||!profile["routes"].as_array().is_some_and(|a|a.iter().any(|v|v["model"]==model&&v["tool"]==tool.name())){return Err("此模型线路尚未开放".into())}
+ let (record,op)=bind_op(&folder,tool,&expected)?;
+ let mut body=json!({"installation_id":managed::installation()?,"tool":tool.name(),"label":"OneBridge Desktop"});if let Some(id)=expected{body["rotate"]=json!(true);body["expected_binding_id"]=json!(id)}
+ let v=api.call(Method::POST,"/api/v1/client/devices/bind",Some(&body),Some(&op)).await?;
+ let id=v["binding_id"].as_str().filter(|s|Uuid::parse_str(s).is_ok()).ok_or("无效的设备绑定")?;
+ let key=v["device_api_key"].as_str().ok_or("缺少设备凭据")?;
+ if v["gateway_origin"].as_str().map(|s|s.trim_end_matches('/'))!=Some(api.base.as_str()){return Err("网关归属不一致".into())}
+ if let Err(e)=managed::install(&folder,&tool.path(),tool,&api.base,key,&model,id,&pass){
+   if api.call(Method::DELETE,&format!("/api/v1/client/devices/{id}"),None,None).await.is_ok(){let _=std::fs::remove_file(record);}
+   return Err(e)
+ }
+ std::fs::remove_file(record).map_err(|_|"接管已写入，绑定操作记录清理失败")?;Ok(json!({"binding_id":id}))
+ },
+ Action::Restore{tool}=>{let folder=managed::root();let j=managed::read(&folder,tool,&managed::password()?)?.ok_or("此工具没有恢复记录")?;
+ managed::restore(&j)?;
+ let revoked=if let Ok(api)=Api::new(){api.call(Method::DELETE,&format!("/api/v1/client/devices/{}",j.binding),None,None).await.is_ok()}else{false};
+ if revoked{managed::forget(&folder,tool)?}Ok(json!({"restored":true,"revoked":revoked}))
+ }
+ }
+}

@@ -44,7 +44,7 @@ fn read_override_from_store(app: &tauri::AppHandle) -> Option<PathBuf> {
 
             let path = resolve_path(path_str);
 
-            if !path.exists() {
+            if !path.exists() || !onebridge_owned_directory(&path) {
                 log::warn!(
                     "Store 中配置的 app_config_dir 不存在: {path:?}\n\
                      将使用默认路径。"
@@ -84,6 +84,9 @@ pub fn set_app_config_dir_to_store(
         Some(p) => {
             let trimmed = p.trim();
             if !trimmed.is_empty() {
+                if !onebridge_owned_directory(&resolve_path(trimmed)) {
+                    return Err(AppError::Config("请选择独立的 OneBridge 数据目录".into()));
+                }
                 store.set(STORE_KEY_APP_CONFIG_DIR, Value::String(trimmed.to_string()));
                 log::info!("已将 app_config_dir 写入 Store: {trimmed}");
             } else {
@@ -103,6 +106,24 @@ pub fn set_app_config_dir_to_store(
 
     refresh_app_config_dir_override(app);
     Ok(())
+}
+
+fn onebridge_owned_directory(path: &std::path::Path) -> bool {
+    let safe = |p: &std::path::Path| {
+        !p.components().any(|c| {
+            c.as_os_str()
+                .to_string_lossy()
+                .eq_ignore_ascii_case(".cc-switch")
+                || matches!(c, std::path::Component::ParentDir)
+        }) && !p.join("cc-switch.db").exists()
+    };
+    path.is_absolute()
+        && safe(path)
+        && path
+            .ancestors()
+            .find(|p| p.exists())
+            .and_then(|p| p.canonicalize().ok())
+            .is_some_and(|p| safe(&p))
 }
 
 /// 解析路径，支持 ~ 开头的相对路径

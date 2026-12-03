@@ -75,7 +75,9 @@ fn platform_supports_self_install() -> bool {
 }
 
 pub fn auto_install_supported() -> bool {
-    !is_portable() && platform_supports_self_install()
+    option_env!("ONEBRIDGE_UPDATER_PUBLIC_KEY").is_some_and(|s| !s.is_empty())
+        && !is_portable()
+        && platform_supports_self_install()
 }
 
 fn enabled() -> bool {
@@ -157,7 +159,10 @@ pub fn begin_install() -> Option<InstallGuard> {
 }
 
 pub fn build_updater(app: &AppHandle) -> Result<Updater, String> {
-    let builder = app.updater_builder();
+    let key = option_env!("ONEBRIDGE_UPDATER_PUBLIC_KEY")
+        .filter(|s| !s.is_empty())
+        .ok_or("OneBridge updater signing key is not configured")?;
+    let builder = app.updater_builder().pubkey(key);
     // Windows 上 updater 以 `msiexec /passive /promptrestart` 安装 MSI。passive 没有模态框、
     // 未指定重启选项时，安装目录里有文件被占用，Windows Installer 会不经确认直接重启系统
     // （#8534）。`/promptrestart` 只对应 REBOOTPROMPT，挡不住这一点，因此显式追加
@@ -224,7 +229,7 @@ pub async fn download_latest(app: &AppHandle) -> Result<Option<ReadyUpdate>, Str
 
 /// 开关打开时，启动一分钟后检查一次，之后每 6 小时一次。
 ///
-/// 开发构建不跑：dev 和正式版共用 `~/.cc-switch/settings.json`，开着开关的话每次 `pnpm dev`
+/// 开发构建不跑：dev 和正式版共用 `~/.onebridge/settings.json`，开着开关的话每次 `pnpm dev`
 /// 都会下一遍正式安装包，而 dev 二进制根本装不了。需要时在关于页手动触发。
 pub fn spawn_background_loop(app: AppHandle) {
     if cfg!(debug_assertions) {

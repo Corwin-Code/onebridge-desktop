@@ -14,7 +14,7 @@ use crate::support::{
 use std::collections::HashMap;
 
 fn settings_path(home: &Path) -> PathBuf {
-    home.join(".cc-switch").join("settings.json")
+    home.join(".onebridge").join("settings.json")
 }
 
 #[test]
@@ -1006,11 +1006,11 @@ fn switch_provider_updates_claude_live_and_state() {
     // 验证数据已持久化到数据库
     let home_dir = std::env::var("HOME").expect("HOME should be set by ensure_test_home");
     let db_path = std::path::Path::new(&home_dir)
-        .join(".cc-switch")
-        .join("cc-switch.db");
+        .join(".onebridge")
+        .join("onebridge.db");
     assert!(
         db_path.exists(),
-        "switching provider should persist to cc-switch.db"
+        "switching provider should persist to onebridge.db"
     );
 
     // 验证当前供应商已更新
