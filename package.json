@@ -1,7 +1,7 @@
 {
-  "name": "cc-switch",
-  "version": "4.0.46",
-  "description": "All-in-One Assistant for Claude Code, Codex & Gemini CLI",
+  "name": "onebridge-desktop",
+  "version": "0.1.0-alpha.1",
+  "description": "OneBridge desktop for Claude Code and Codex CLI, with a professional configuration manager",
   "type": "module",
   "scripts": {
     "dev": "pnpm tauri dev",
@@ -80,6 +80,7 @@
     "framer-motion": "^12.23.25",
     "i18next": "^25.5.2",
     "lucide-react": "^0.542.0",
+    "qrcode.react": "4.2.0",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
     "react-hook-form": "^7.65.0",

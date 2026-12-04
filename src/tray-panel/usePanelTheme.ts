@@ -1,13 +1,15 @@
 import { useEffect, useState } from "react";
 
 /** 和主界面 ThemeProvider 的 storageKey 一致 */
-const THEME_STORAGE_KEY = "cc-switch-theme";
+const THEME_STORAGE_KEY = "onebridge.themeMode";
 
 type ThemeChoice = "light" | "dark" | "system";
 
 function readChoice(): ThemeChoice {
   try {
-    const stored = window.localStorage.getItem(THEME_STORAGE_KEY);
+    const stored =
+      window.localStorage.getItem(THEME_STORAGE_KEY) ??
+      window.localStorage.getItem("cc-switch-theme");
     if (stored === "light" || stored === "dark") return stored;
   } catch {
     // 读不到按跟随系统

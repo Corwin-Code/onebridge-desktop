@@ -194,7 +194,8 @@ impl Database {
         };
         self.read_cache.invalidate_all();
         result?;
-        Self::configure_connection(destination)
+        Self::configure_connection(destination)?;
+        crate::onebridge::protect_database(destination)
     }
 
     /// 导出为 SQLite 兼容的 SQL 文本（内存字符串，完整导出）
@@ -282,6 +283,11 @@ impl Database {
     {
         validate_sql_import_size(sql_raw.len() as u64, MAX_SQL_IMPORT_BYTES)?;
         let sql_content = sql_raw.trim_start_matches('\u{feff}');
+        if crate::onebridge::contains_key(sql_content.as_bytes()) {
+            return Err(AppError::Config(
+                "导入包含托管设备凭据，请重新导出脱敏备份".into(),
+            ));
+        }
         Self::validate_cc_switch_sql_export(sql_content)?;
 
         // 在临时数据库执行导入，确保失败不会污染主库
@@ -347,6 +353,7 @@ impl Database {
         // Validate the schema produced by the input itself before migrations
         // can create missing tables and accidentally make a truncated file look valid.
         Self::validate_imported_schema(&temp_conn)?;
+        crate::onebridge::validate_database(&temp_conn)?;
 
         // 补齐缺失表/索引并执行迁移
         Self::create_tables_on_conn(&temp_conn)?;
@@ -641,7 +648,7 @@ impl Database {
     where
         F: FnOnce(&Path, &Path) -> Result<(), AppError>,
     {
-        let db_path = get_app_config_dir().join("cc-switch.db");
+        let db_path = get_app_config_dir().join("onebridge.db");
         if !db_path.exists() {
             return Ok(None);
         }
@@ -942,6 +949,7 @@ impl Database {
 
     /// 导出数据库为 SQL 文本
     fn dump_sql(conn: &Connection, skip_tables: &[&str]) -> Result<String, AppError> {
+        crate::onebridge::validate_database(conn)?;
         let mut output = String::new();
         let timestamp = Utc::now().format("%Y-%m-%d %H:%M:%S").to_string();
         let user_version: i64 = conn
@@ -1311,6 +1319,7 @@ impl Database {
 
         Self::validate_sqlite_integrity(&staging_conn)?;
         Self::validate_imported_schema(&staging_conn)?;
+        crate::onebridge::validate_database(&staging_conn)?;
         Self::ensure_incremental_auto_vacuum_on_conn(&staging_conn)?;
         Self::create_tables_on_conn(&staging_conn)?;
         Self::apply_schema_migrations_on_conn(&staging_conn)?;

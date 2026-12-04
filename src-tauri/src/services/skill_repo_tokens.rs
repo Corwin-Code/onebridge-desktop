@@ -1,6 +1,6 @@
 //! 技能仓库的访问令牌：按主机存，只在本机，不随云同步（#9666）。
 //!
-//! 哪些主机有令牌记在 `~/.cc-switch/skill-repo-tokens.json`（0600，云同步只带 `db.sql`
+//! 哪些主机有令牌记在 `~/.onebridge/skill-repo-tokens.json`（0600，云同步只带 `db.sql`
 //! 和 `skills.zip`，不带它）。令牌本身在 macOS 存钥匙串、Windows 存凭据管理器；其他平台
 //! 没有处处可用的钥匙串，直接写在这个文件里。下载时没登记的主机不碰钥匙串，公开仓库的
 //! 行为和以前一样。
@@ -22,7 +22,7 @@ use crate::sync_utils::MutexExt;
 const INDEX_FILE: &str = "skill-repo-tokens.json";
 /// 钥匙串条目的 service（macOS）/ 目标名前缀（Windows），account 是主机名
 #[cfg_attr(not(any(target_os = "macos", windows)), allow(dead_code))]
-const KEYCHAIN_SERVICE: &str = "cc-switch-skill-repo";
+const KEYCHAIN_SERVICE: &str = "onebridge-skill-repo";
 /// GitHub、GitLab、Gitea 的令牌都在百字以内，留足余量；也远小于 Windows 凭据 2560 字节的上限
 const MAX_TOKEN_LEN: usize = 1024;
 
@@ -65,10 +65,10 @@ pub struct RepoTokenStore {
 }
 
 impl RepoTokenStore {
-    /// 本机的那一份：清单在 `~/.cc-switch/` 下（同 settings.json，不受数据目录覆盖影响）。
+    /// 本机的那一份：清单在 `~/.onebridge/` 下（同 settings.json，不受数据目录覆盖影响）。
     pub fn system() -> Self {
         let index_path = crate::config::get_home_dir()
-            .join(".cc-switch")
+            .join(".onebridge")
             .join(INDEX_FILE);
         Self::new(index_path, system_backend())
     }
@@ -287,7 +287,7 @@ impl SecretBackend for SystemKeychain {
 /// 经 `/usr/bin/security` 读写：条目由它创建，访问控制里信任的也是它，以后读不会弹授权框
 /// （同 `agy_account::keychain`）。主机名和令牌都已校验过字符集，可以放进引号里。
 #[cfg(target_os = "macos")]
-mod macos {
+pub(crate) mod macos {
     use std::io::Write;
     use std::process::{Command, Stdio};
 
@@ -354,9 +354,9 @@ mod macos {
     }
 }
 
-/// Windows 凭据管理器：普通凭据，目标名 `cc-switch-skill-repo:<主机>`，用户名是主机。
+/// Windows 凭据管理器：普通凭据，目标名 `onebridge-skill-repo:<主机>`，用户名是主机。
 #[cfg(windows)]
-mod wincred {
+pub(crate) mod wincred {
     use std::ptr;
 
     use anyhow::{anyhow, Result};

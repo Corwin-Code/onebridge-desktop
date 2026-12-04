@@ -1,0 +1,103 @@
+name: OneBridge desktop candidate
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: onebridge-candidate-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15-intel, windows-2022]
+    runs-on: ${{ matrix.os }}
+    env:
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+    steps:
+      - uses: actions/checkout@v6
+      - name: Read the pinned server commit
+        id: contract
+        shell: bash
+        run: python -c "import json,os; open(os.environ['GITHUB_OUTPUT'],'a').write('ref='+json.load(open('contracts/onebridge/lock.json'))['commit']+'\n')"
+      - uses: actions/checkout@v6
+        with:
+          repository: Corwin-Code/onebridge-server
+          ref: ${{ steps.contract.outputs.ref }}
+          path: contract-source
+          persist-credentials: false
+      - run: python tools/onebridge/verify_contract.py --pinned-commit contract-source
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm build:renderer
+      - name: Cache native dependencies
+        uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6
+        with:
+          workspaces: src-tauri -> target
+          shared-key: backend-v3
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Check macOS bundle identity and local signature
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          pnpm tauri build --debug --bundles app
+          app=src-tauri/target/debug/bundle/macos/OneBridge.app
+          test "$(plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist")" = io.github.corwin-code.onebridge
+          test "$(plutil -extract CFBundleURLTypes.0.CFBundleURLSchemes.0 raw "$app/Contents/Info.plist")" = onebridge
+          codesign --force --sign - --identifier io.github.corwin-code.onebridge "$app"
+          codesign --verify --deep --strict "$app"
+      - name: Install and remove the Windows MSI on the runner
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          pnpm tauri build --debug --bundles msi
+          if ($LASTEXITCODE -ne 0) { throw 'MSI build failed' }
+          $packages = @(Get-ChildItem src-tauri/target/debug/bundle/msi/*.msi)
+          if ($packages.Count -ne 1) { throw 'Expected exactly one MSI' }
+          $package = $packages[0].FullName
+          # Tauri adds an MSI marker while bundling, then restores the standalone executable.
+          $image = Join-Path $env:RUNNER_TEMP 'OneBridge MSI image'
+          $extract = Start-Process msiexec.exe -Wait -PassThru -ArgumentList "/a `"$package`" /qn TARGETDIR=`"$image`""
+          if ($extract.ExitCode -ne 0) { throw "MSI extraction failed with $($extract.ExitCode)" }
+          $payload = @(Get-ChildItem -LiteralPath $image -Recurse -Filter onebridge.exe -File)
+          if ($payload.Count -ne 1) { throw 'Expected exactly one packaged executable' }
+          $folder = Join-Path $env:RUNNER_TEMP 'OneBridge install test'
+          $binary = Join-Path $folder 'onebridge.exe'
+          $protocol = 'HKCU:\Software\Classes\onebridge\shell\open\command'
+          $result = Start-Process msiexec.exe -Wait -PassThru -ArgumentList "/i `"$package`" /qn /norestart INSTALLDIR=`"$folder`" CREATEDESKTOPSHORTCUT=0"
+          if ($result.ExitCode -ne 0) { throw "MSI install failed with $($result.ExitCode)" }
+          try {
+            if ((Get-FileHash $binary).Hash -ne (Get-FileHash $payload[0].FullName).Hash) { throw 'Installed executable differs from the MSI payload' }
+            $command = (Get-Item -LiteralPath $protocol).GetValue('')
+            if ($command -notmatch '^"(?<exe>[^"]+)"\s+"%1"$') { throw 'Invalid onebridge protocol command' }
+            # The WiX registry field [!Path] can resolve to a short (8.3) path.
+            $handler = Get-Item -LiteralPath $Matches['exe']
+            $installed = Get-Item -LiteralPath $binary
+            $handlerID = fsutil.exe file queryfileid $handler.FullName
+            if ($LASTEXITCODE -ne 0 -or $handlerID -notmatch '0x[0-9a-f]+') { throw 'Cannot identify the registered executable' }
+            $installedID = fsutil.exe file queryfileid $installed.FullName
+            if ($LASTEXITCODE -ne 0 -or $handler.PSDrive.Root -ne $installed.PSDrive.Root -or $handlerID -ne $installedID) { throw 'onebridge protocol targets a different binary' }
+          } finally {
+            $result = Start-Process msiexec.exe -Wait -PassThru -ArgumentList "/x `"$package`" /qn /norestart"
+            if ($result.ExitCode -ne 0) { throw "MSI uninstall failed with $($result.ExitCode)" }
+          }
+          $remaining = Get-Item -LiteralPath $protocol -ErrorAction SilentlyContinue
+          if ((Test-Path $binary) -or ($remaining -and $remaining.GetValue(''))) { throw 'Uninstall left an executable or active protocol handler' }
+      - name: Native configuration, backups, upstream and managed CLI tests
+        working-directory: src-tauri
+        env:
+          CC_SWITCH_TEST_HOME: ${{ runner.temp }}/onebridge-isolated-user
+        run: |
+          python -c "import os; from pathlib import Path; Path(os.environ['CC_SWITCH_TEST_HOME']).mkdir(parents=True, exist_ok=True)"
+          cargo test --locked --lib --tests -- --test-threads=1
+      - run: pnpm test:unit --minWorkers=1 --maxWorkers=2

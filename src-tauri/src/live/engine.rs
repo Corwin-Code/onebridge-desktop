@@ -34,7 +34,7 @@ pub struct DeviceStore {
 
 impl DeviceStore {
     pub fn for_device() -> Self {
-        Self::at(crate::config::get_home_dir().join(".cc-switch"))
+        Self::at(crate::config::get_home_dir().join(".onebridge"))
     }
 
     pub fn at(root: impl Into<PathBuf>) -> Self {
@@ -179,7 +179,8 @@ pub fn ensure_first_write_backup(
         return Ok(());
     }
     if let Some(bytes) = current {
-        atomic_write_private(&backup, bytes)?;
+        let safe = crate::onebridge::redact(bytes);
+        atomic_write_private(&backup, &safe)?;
     }
     atomic_write_private(&marker, path.to_string_lossy().as_bytes())
 }

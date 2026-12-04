@@ -1,4 +1,19 @@
 fn main() {
+    println!("cargo:rerun-if-env-changed=ONEBRIDGE_UPDATER_PUBLIC_KEY");
+    println!("cargo:rerun-if-env-changed=ONEBRIDGE_GATEWAY_ORIGIN");
+    println!("cargo:rerun-if-env-changed=ONEBRIDGE_TRIAL_CAMPAIGN_ID");
+    let source = include_str!("../contracts/onebridge/lock.json");
+    let lock: serde_json::Value = serde_json::from_str(source).expect("OneBridge contract lock");
+    println!(
+        "cargo:rustc-env=ONEBRIDGE_CONTRACT_VERSION={}",
+        lock["version"].as_str().expect("contract version")
+    );
+    println!(
+        "cargo:rustc-env=ONEBRIDGE_AUTH_CONTRACT_VERSION={}",
+        lock["desktop_auth"]["version"]
+            .as_str()
+            .expect("desktop login contract version")
+    );
     tauri_build::build();
 
     // Windows: Embed Common Controls v6 manifest for test binaries

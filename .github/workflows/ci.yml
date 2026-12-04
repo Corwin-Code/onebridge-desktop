@@ -89,6 +89,7 @@ jobs:
             # 同时下面还会扫描 PR diff 中新增/修改的 target_os = "macos" / objc2，兜底新文件。
             # 未命中时，普通 PR 在 macOS 上仅跑 cargo check --all-targets 守住编译，main/定时/手动或打 full-ci/test:macos 标签时跑全量。
             macos_full:
+              - "src-tauri/src/onebridge/**"
               - "src-tauri/src/agy_config.rs"
               - "src-tauri/src/auto_launch.rs"
               - "src-tauri/src/claude_desktop_config.rs"
@@ -351,9 +352,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # 显式固定镜像版本（与 release.yml 的 macos-15、wsl2-nightly.yml 的 windows-2025 对齐），
+        # 固定候选镜像版本，macOS 用 Intel 与开发机的 Apple Silicon 验收互补，
         # 避免 *-latest 静默滚动引入性能或环境回归。
-        os: [ubuntu-22.04, windows-2025, macos-15]
+        os: [ubuntu-22.04, windows-2025, macos-15-intel]
     steps:
       - name: Determine backend check scope
         id: scope

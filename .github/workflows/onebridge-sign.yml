@@ -1,0 +1,97 @@
+name: Sign OneBridge invitation candidate
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  candidate:
+    environment: onebridge-signing
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, windows-2022]
+    runs-on: ${{ matrix.os }}
+    env:
+      ONEBRIDGE_GATEWAY_ORIGIN: ${{ vars.ONEBRIDGE_GATEWAY_ORIGIN }}
+      ONEBRIDGE_UPDATER_PUBLIC_KEY: ${{ vars.ONEBRIDGE_UPDATER_PUBLIC_KEY }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - name: Check candidate configuration
+        shell: bash
+        run: |
+          test -n "$ONEBRIDGE_GATEWAY_ORIGIN"
+          test -n "$ONEBRIDGE_UPDATER_PUBLIC_KEY"
+      - name: Sign and notarize macOS DMG
+        if: runner.os == 'macOS'
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.ONEBRIDGE_APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.ONEBRIDGE_APPLE_CERT_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ vars.ONEBRIDGE_APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.ONEBRIDGE_APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.ONEBRIDGE_APPLE_APP_PASSWORD }}
+          APPLE_TEAM_ID: ${{ vars.ONEBRIDGE_APPLE_TEAM_ID }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.ONEBRIDGE_UPDATE_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.ONEBRIDGE_UPDATE_KEY_PASSWORD }}
+        run: |
+          test -n "$APPLE_SIGNING_IDENTITY" && test -n "$APPLE_ID" && test -n "$APPLE_TEAM_ID"
+          rustup target add x86_64-apple-darwin aarch64-apple-darwin
+          pnpm tauri build --target universal-apple-darwin --bundles app,dmg --config '{"bundle":{"createUpdaterArtifacts":true}}'
+          codesign --verify --deep --strict src-tauri/target/universal-apple-darwin/release/bundle/macos/OneBridge.app
+          xcrun stapler validate src-tauri/target/universal-apple-darwin/release/bundle/macos/OneBridge.app
+          for dmg in src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg; do spctl -a -t open --context context:primary-signature "$dmg"; done
+      - name: Sign and verify Windows MSI and executable
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          PFX_B64: ${{ secrets.ONEBRIDGE_WINDOWS_PFX }}
+          PFX_PASSWORD: ${{ secrets.ONEBRIDGE_WINDOWS_PFX_PASSWORD }}
+          TSA: ${{ vars.ONEBRIDGE_WINDOWS_TIMESTAMP_URL }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.ONEBRIDGE_UPDATE_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.ONEBRIDGE_UPDATE_KEY_PASSWORD }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (!$env:PFX_B64 -or !$env:TSA) { throw 'Windows signing credentials and TSA are required' }
+          $pfx = Join-Path $env:RUNNER_TEMP 'onebridge-signing.pfx'
+          try {
+            [IO.File]::WriteAllBytes($pfx,[Convert]::FromBase64String($env:PFX_B64))
+            $pw = ConvertTo-SecureString -String $env:PFX_PASSWORD -AsPlainText -Force
+            $cert = Import-PfxCertificate -FilePath $pfx -CertStoreLocation Cert:\CurrentUser\My -Password $pw
+            $cfg = @{bundle=@{createUpdaterArtifacts=$true;windows=@{certificateThumbprint=$cert.Thumbprint;digestAlgorithm='sha256';timestampUrl=$env:TSA}}}
+            $config = Join-Path $env:RUNNER_TEMP 'onebridge-signing.json'
+            $cfg | ConvertTo-Json -Depth 5 | Set-Content -Encoding utf8 $config
+            pnpm tauri build --bundles msi --config $config
+            if ($LASTEXITCODE -ne 0) { throw 'MSI build failed' }
+            $files = @(Get-Item src-tauri/target/release/onebridge.exe) + @(Get-ChildItem src-tauri/target/release/bundle/msi/*.msi)
+            if ($files.Count -lt 2) { throw 'MSI missing' }
+            foreach ($file in $files) {
+              $sig = Get-AuthenticodeSignature $file.FullName
+              if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Thumbprint -ne $cert.Thumbprint) { throw 'Unexpected Authenticode signature' }
+            }
+          } finally { Remove-Item -Force -ErrorAction SilentlyContinue $pfx }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OneBridge-${{ runner.os }}-${{ github.sha }}
+          if-no-files-found: error
+          path: |
+            src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
+            src-tauri/target/universal-apple-darwin/release/bundle/macos/*.tar.gz*
+            src-tauri/target/release/bundle/msi/*.msi*
+
+  manifest:
+    needs: candidate
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v4
+        with:
+          path: signed-artifacts
+          pattern: OneBridge-*
+      - run: python tools/onebridge/update_manifest.py signed-artifacts update
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OneBridge-update-manifest
+          path: update

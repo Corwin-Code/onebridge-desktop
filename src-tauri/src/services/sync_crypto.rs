@@ -22,7 +22,7 @@ const TAG_LEN: usize = 16;
 const HMAC_LEN: usize = 32;
 const HEADER_PREFIX: &[u8] = b"CCSWITCH ENC ";
 const HEADER: &[u8] = b"CCSWITCH ENC v2";
-const KEY_CHECK_MESSAGE: &[u8] = b"cc-switch-sync-key-check-v2";
+const KEY_CHECK_MESSAGE: &[u8] = b"onebridge-sync-key-check-v2";
 const PBKDF2_ITERATIONS: NonZeroU32 = NonZeroU32::new(600_000).unwrap();
 
 /// Encryption format version recorded in remote sync manifests.
