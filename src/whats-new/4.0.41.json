@@ -24,9 +24,9 @@
     },
     {
       "type": "improve",
-      "zh": "Claude 原生转发复用上游连接，界面启动更轻",
-      "zh-TW": "Claude 原生轉發重用上游連線，介面啟動更輕",
-      "en": "Claude native forwarding reuses upstream connections; lighter startup",
+      "zh": "Claude 原生转发复用模型服务连接，界面启动更轻",
+      "zh-TW": "Claude 原生轉發重用模型服務連線，介面啟動更輕",
+      "en": "Claude native forwarding reuses service connections; lighter startup",
       "ja": "Claude のネイティブ転送で上流接続を再利用し、起動を軽量化"
     }
   ]

@@ -43,7 +43,7 @@ jobs:
           codesign --verify --deep --strict src-tauri/target/universal-apple-darwin/release/bundle/macos/OneBridge.app
           xcrun stapler validate src-tauri/target/universal-apple-darwin/release/bundle/macos/OneBridge.app
           for dmg in src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg; do spctl -a -t open --context context:primary-signature "$dmg"; done
-      - name: Sign and verify Windows MSI and executable
+      - name: Sign and verify Windows installers and executable
         if: runner.os == 'Windows'
         shell: pwsh
         env:
@@ -63,10 +63,12 @@ jobs:
             $cfg = @{bundle=@{createUpdaterArtifacts=$true;windows=@{certificateThumbprint=$cert.Thumbprint;digestAlgorithm='sha256';timestampUrl=$env:TSA}}}
             $config = Join-Path $env:RUNNER_TEMP 'onebridge-signing.json'
             $cfg | ConvertTo-Json -Depth 5 | Set-Content -Encoding utf8 $config
-            pnpm tauri build --bundles msi --config $config
-            if ($LASTEXITCODE -ne 0) { throw 'MSI build failed' }
+            pnpm tauri build --bundles msi,nsis --config $config
+            if ($LASTEXITCODE -ne 0) { throw 'Windows bundle build failed' }
             $files = @(Get-Item src-tauri/target/release/onebridge.exe) + @(Get-ChildItem src-tauri/target/release/bundle/msi/*.msi)
-            if ($files.Count -lt 2) { throw 'MSI missing' }
+            $setup = @(Get-ChildItem src-tauri/target/release/bundle/nsis/*-setup.exe -ErrorAction Stop)
+            if ($files.Count -lt 2 -or $setup.Count -ne 1) { throw 'Expected signed MSI and NSIS setup executable' }
+            $files += $setup
             foreach ($file in $files) {
               $sig = Get-AuthenticodeSignature $file.FullName
               if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Thumbprint -ne $cert.Thumbprint) { throw 'Unexpected Authenticode signature' }
@@ -80,6 +82,7 @@ jobs:
             src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
             src-tauri/target/universal-apple-darwin/release/bundle/macos/*.tar.gz*
             src-tauri/target/release/bundle/msi/*.msi*
+            src-tauri/target/release/bundle/nsis/*-setup.exe
 
   manifest:
     needs: candidate

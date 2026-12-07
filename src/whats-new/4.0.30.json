@@ -10,9 +10,9 @@
     },
     {
       "type": "fix",
-      "zh": "修复 Codex 经路由连严格的第三方上游时报 400",
-      "zh-TW": "修正 Codex 經路由連嚴格的第三方上游時報 400",
-      "en": "Routed Codex no longer gets 400 from strict third-party Responses upstreams",
+      "zh": "修复 Codex 经路由连严格的第三方模型服务时报 400",
+      "zh-TW": "修正 Codex 經路由連嚴格的第三方模型服務時報 400",
+      "en": "Routed Codex no longer gets 400 from strict Responses endpoints",
       "ja": "ルーティング経由の Codex が厳格なサードパーティで 400 になる問題を修正"
     },
     {

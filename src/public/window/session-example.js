@@ -1,0 +1,1 @@
+export default {"source":"illustration","tool":"codex_cli","model":"GPT-6.2 Astra","input_tokens":3200,"cache_read_tokens":2400,"output_tokens":350,"charged_units":"854400","component_units":["256000","38400","560000"]};

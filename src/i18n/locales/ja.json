@@ -554,7 +554,7 @@
       "densityHelp": "標準は文字が大きく、操作部品も高くなります。コンパクトは従来のサイズのままです。",
       "densityComfortable": "標準",
       "densityCompact": "コンパクト",
-      "zoom": "表示倍率",
+      "zoom": "表示スケール",
       "zoomHelp": "{{shortcut}} + / {{shortcut}} − でも変更でき、{{shortcut}} 0 で元に戻ります。",
       "quotaDisplayHelp": "プロバイダーカード、アカウント、トレイで、各枠の残量を「残り」と「使用済み」のどちらで表示するかを選びます。残高と Credits は常に残りを表示します。",
       "sidebarAndHeader": "サイドバーとヘッダー",
@@ -1889,7 +1889,7 @@
     "openReleaseNotesFailed": "リリースノートを開けませんでした:"
   },
   "providerForm": {
-    "billingMultiplier": "プロバイダーの料金倍率",
+    "billingMultiplier": "プロバイダーの料金係数",
     "billingMultiplierHelp": "このプロバイダーの全モデルの参考価格にこの値を掛けて、ローカルルーティング経由のリクエストにかかった費用を見積もります。0.5 は半額、空欄は 1 倍です。今後のリクエストにのみ適用されます。ルーティングを使わない直結モードでは、セッション記録から取り込んだ使用量は引き続き 1 倍で集計されます。",
     "billingMultiplierInvalid": "0 から 1000 までの数値を入力するか、空欄のまま 1 倍にしてください。",
     "nativeConfig": {
@@ -2580,7 +2580,7 @@
     "cacheCreationTokens": "キャッシュ作成",
     "timingInfo": "応答時間/TTFT",
     "status": "ステータス",
-    "multiplier": "倍率",
+    "multiplier": "係数",
     "requestModel": "リクエストモデル",
     "responseModel": "レスポンスモデル",
     "noData": "データなし",
@@ -2686,8 +2686,8 @@
     "cacheWritePartial": "一部のプロトコル（Geminiなど）はキャッシュ作成を報告しないため、値は不完全な可能性があります",
     "cacheRead": "ヒット",
     "baseCost": "基本",
-    "costMultiplier": "コスト倍率",
-    "withMultiplier": "倍率込み",
+    "costMultiplier": "コスト係数",
+    "withMultiplier": "係数込み",
     "requestDetail": "リクエスト詳細",
     "requestNotFound": "リクエストが見つかりません",
     "requestLoadFailed": "リクエスト詳細を読み込めませんでした",

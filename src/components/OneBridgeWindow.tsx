@@ -20,6 +20,7 @@ type Usage = {
   tool: Tool;
   model: string;
   input_tokens?: number;
+  output_tokens?: number;
   cache_read_tokens?: number;
   charged_units?: string;
 };

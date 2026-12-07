@@ -1258,7 +1258,7 @@ export function CodexFormFields({
   const upstreamFormatSelect = (
     <div className="space-y-1.5">
       {labelWithHelp(
-        t("codexConfig.upstreamFormatLabel", { defaultValue: "上游格式" }),
+        t("codexConfig.upstreamFormatLabel", { defaultValue: "模型服务格式" }),
         isCopilotPreset
           ? t("codexConfig.upstreamFormatCopilotHint")
           : t("codexConfig.upstreamFormatHint", {
@@ -1433,7 +1433,7 @@ export function CodexFormFields({
           }),
           t("codexConfig.promptCacheRoutingHint", {
             defaultValue:
-              "自动：只对确认兼容的上游发送 prompt_cache_key。开启：用于其他兼容网关。关闭：避免严格网关因未知字段返回 400。",
+              "自动：只对确认兼容的模型服务发送 prompt_cache_key。开启：用于其他兼容网关。关闭：避免严格网关因未知字段返回 400。",
           }),
         )}
         <Select
@@ -1478,7 +1478,7 @@ export function CodexFormFields({
           }),
           t("codexConfig.reasoningModeHint", {
             defaultValue:
-              "上游 Chat 接口能开关 thinking 时打开，Kimi、GLM、Qwen 等通常属于这一类。",
+              "模型服务 Chat 接口能开关 thinking 时打开，Kimi、GLM、Qwen 等通常属于这一类。",
           }),
         )}
         <Switch
@@ -1498,11 +1498,11 @@ export function CodexFormFields({
           isGrokBuild
             ? t("grokBuild.reasoningEffortHint", {
                 defaultValue:
-                  "上游支持 low/high/max 等思考深度时打开。会同时打开思考模式，并把请求中的 reasoning effort 转成上游 Chat 参数。",
+                  "模型服务支持 low/high/max 等思考深度时打开。会同时打开思考模式，并把请求中的 reasoning effort 转成模型服务 Chat 参数。",
               })
             : t("codexConfig.reasoningEffortHint", {
                 defaultValue:
-                  "上游支持 low/high/max 等思考深度时打开。会同时打开思考模式，并把 Codex 的 reasoning.effort 转成上游 Chat 参数。",
+                  "模型服务支持 low/high/max 等思考深度时打开。会同时打开思考模式，并把 Codex 的 reasoning.effort 转成模型服务 Chat 参数。",
               }),
         )}
         <Switch
@@ -1551,7 +1551,7 @@ export function CodexFormFields({
           onHeadersJsonChange={onLocalProxyHeadersOverrideChange}
           onBodyJsonChange={onLocalProxyBodyOverrideChange}
           help={t("providerForm.localProxyRequestOverridesHelp", {
-            defaultValue: "作用于格式转换后发给上游的请求。",
+            defaultValue: "作用于格式转换后发给模型服务的请求。",
           })}
         />
       </div>
@@ -1884,11 +1884,11 @@ export function CodexFormFields({
             {tier === "fast"
               ? t("codexConfig.catalogFastHint", {
                   defaultValue:
-                    "开启后这个模型在 Codex 里可以选 Fast 速度档，请求会带 service_tier=priority；官方 GPT 模型沿用官方的速度档。只有转发官方 ChatGPT 账号的中转（如 CPA）才认，会更快消耗额度；其他上游可能报错或按更高价计费。Codex 桌面版要登录 ChatGPT 才显示 Fast：在桌面版登录后，打开设置里的「非接管切换时保留官方登录」（或使用路由模式），请求仍发往这张卡；不登录时只有命令行版能用（/fast）。之前在官方卡下选过的 Fast 会立刻在这家生效。聚合模式下也生效。改完需要重启 Codex。",
+                    "开启后这个模型在 Codex 里可以选 Fast 速度档，请求会带 service_tier=priority；官方 GPT 模型沿用官方的速度档。只有转发官方 ChatGPT 账号的中转（如 CPA）才认，会更快消耗额度；其他模型服务可能报错或按更高价计费。Codex 桌面版要登录 ChatGPT 才显示 Fast：在桌面版登录后，打开设置里的「非接管切换时保留官方登录」（或使用路由模式），请求仍发往这张卡；不登录时只有命令行版能用（/fast）。之前在官方卡下选过的 Fast 会立刻在这家生效。聚合模式下也生效。改完需要重启 Codex。",
                 })
               : t("codexConfig.catalogLiteHint", {
                   defaultValue:
-                    "开启后 Codex 用 Responses Lite 格式请求这个模型：工具定义放进输入、带上全部轮次的推理，用量按包含历史推理计算，不会因为重复估算推理而提前压缩上下文。只有转发官方 ChatGPT 账号的中转认这种格式；其他上游可能丢工具或报错，那就保持默认。改完需要重启 Codex。",
+                    "开启后 Codex 用 Responses Lite 格式请求这个模型：工具定义放进输入、带上全部轮次的推理，用量按包含历史推理计算，不会因为重复估算推理而提前压缩上下文。只有转发官方 ChatGPT 账号的中转认这种格式；其他模型服务可能丢工具或报错，那就保持默认。改完需要重启 Codex。",
                 })}
           </HelpTip>
         </div>

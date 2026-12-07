@@ -17,8 +17,8 @@
     },
     {
       "type": "fix",
-      "zh": "修复 DeepSeek Harness 的第三方供应商突然全部消失",
-      "zh-TW": "修正 DeepSeek Harness 的第三方供應商突然全部消失",
+      "zh": "修复 DeepSeek Harness 的自定义服务突然全部消失",
+      "zh-TW": "修正 DeepSeek Harness 的自訂服務突然全部消失",
       "en": "Third-party providers no longer vanish from DeepSeek Harness",
       "ja": "DeepSeek Harness からサードパーティのプロバイダーが消える問題を修正"
     },

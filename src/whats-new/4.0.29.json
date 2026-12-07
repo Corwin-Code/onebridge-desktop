@@ -17,8 +17,8 @@
     },
     {
       "type": "fix",
-      "zh": "修复 Codex 桌面版在 WSL 中运行时用第三方供应商无法启动",
-      "zh-TW": "修正 Codex 桌面版在 WSL 中執行時使用第三方供應商無法啟動",
+      "zh": "修复 Codex 桌面版在 WSL 中运行时用自定义服务无法启动",
+      "zh-TW": "修正 Codex 桌面版在 WSL 中執行時使用自訂服務無法啟動",
       "en": "The Codex desktop app starts again on third-party providers when it runs Codex in WSL",
       "ja": "Codex デスクトップ版を WSL で実行時、サードパーティで起動できない問題を修正"
     },

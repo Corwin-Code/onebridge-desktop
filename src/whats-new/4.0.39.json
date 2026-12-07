@@ -24,9 +24,9 @@
     },
     {
       "type": "fix",
-      "zh": "修复上游卡住时故障转移要等很久，以及插件页误报未安装 Codex",
-      "zh-TW": "修正上游卡住時故障轉移要等很久，以及外掛頁誤報未安裝 Codex",
-      "en": "Faster failover on a stalled upstream, and Plugins now finds the Codex desktop app",
+      "zh": "修复模型服务卡住时故障转移要等很久，以及插件页误报未安装 Codex",
+      "zh-TW": "修正模型服務卡住時故障轉移要等很久，以及外掛頁誤報未安裝 Codex",
+      "en": "Faster failover on an unresponsive endpoint, and Plugins now finds the Codex desktop app",
       "ja": "上流停止時のフェイルオーバー遅延と、プラグイン画面の Codex 未検出を修正"
     }
   ]

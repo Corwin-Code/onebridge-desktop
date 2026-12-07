@@ -59,7 +59,7 @@ export function ClaudeReasoningEffortField({
         <HelpTip title={label}>
           {t("providerForm.reasoningEffortHelp", {
             defaultValue:
-              "经路由转成 OpenAI 格式时，客户端选的思考档位怎么发给上游。自动：按上游支持的档位发，认不出的上游最多发 high，关掉思考时不发。原样发送：客户端选哪档发哪档，上游不支持 xhigh 或 max 时会报错。不发送：上游因这个参数报错时用。",
+              "经路由转成 OpenAI 格式时，客户端选的思考档位怎么发给模型服务。自动：按模型服务支持的档位发，认不出的模型服务最多发 high，关掉思考时不发。原样发送：客户端选哪档发哪档，模型服务不支持 xhigh 或 max 时会报错。不发送：模型服务因这个参数报错时用。",
           })}
         </HelpTip>
       </div>

@@ -917,7 +917,7 @@ export function ClaudeFormFields({
 
   // 上游格式、认证字段：经典布局放在高级选项里，Stack 布局放在连接区。
   const apiFormatLabel = t("providerForm.apiFormat", {
-    defaultValue: "上游格式",
+    defaultValue: "模型服务格式",
   });
 
   const apiFormatField = (
@@ -999,7 +999,7 @@ export function ClaudeFormFields({
         <HelpTip title={authFieldLabel}>
           {t("providerForm.authFieldHint", {
             defaultValue:
-              "直连时是写进 settings.json 的变量名；经过路由时，AUTH_TOKEN 以 Bearer、API_KEY 以 x-api-key 发给上游。",
+              "直连时是写进 settings.json 的变量名；经过路由时，AUTH_TOKEN 以 Bearer、API_KEY 以 x-api-key 发给模型服务。",
           })}
         </HelpTip>
       </div>
@@ -1078,7 +1078,7 @@ export function ClaudeFormFields({
           onHeadersJsonChange={onLocalProxyHeadersOverrideChange}
           onBodyJsonChange={onLocalProxyBodyOverrideChange}
           help={t("providerForm.localProxyRequestOverridesHelp", {
-            defaultValue: "作用于格式转换后发给上游的请求。",
+            defaultValue: "作用于格式转换后发给模型服务的请求。",
           })}
         />
       </div>
@@ -1396,7 +1396,7 @@ export function ClaudeFormFields({
                       })
                     : t("providerForm.fallbackModelHelp", {
                         defaultValue:
-                          "没落到 Sonnet、Opus、Fable、Haiku 任一档的请求，改用这个模型发给上游。",
+                          "没落到 Sonnet、Opus、Fable、Haiku 任一档的请求，改用这个模型发给模型服务。",
                       })}
                 </HelpTip>
               </div>
@@ -1443,11 +1443,11 @@ export function ClaudeFormFields({
                   {directModeFormatNotice
                     ? t("providerForm.fallbackModelHaikuMissing", {
                         defaultValue:
-                          "Haiku 一档没填：后台任务会用原始 Claude 模型名请求上游，第三方端点可能报错。",
+                          "Haiku 一档没填：后台任务会用原始 Claude 模型名请求模型服务，第三方端点可能报错。",
                       })
                     : t("providerForm.fallbackModelMissing", {
                         defaultValue:
-                          "没填：没落到任何一档的请求会用原始 Claude 模型名发给上游，可能报错。",
+                          "没填：没落到任何一档的请求会用原始 Claude 模型名发给模型服务，可能报错。",
                       })}
                 </p>
               )}
