@@ -55,7 +55,7 @@ jobs:
           } else {
             Push-Location contract-source/deploy/onebridge-site
             try {
-              npx --no-install playwright-core install --only-shell chromium
+              node ./node_modules/playwright-core/cli.js install --only-shell chromium
               if ($LASTEXITCODE -ne 0) { throw 'Browser setup failed' }
               node navigation-test.mjs --dir $site
             } finally { Pop-Location }
