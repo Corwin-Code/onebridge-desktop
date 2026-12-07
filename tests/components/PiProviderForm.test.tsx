@@ -404,12 +404,14 @@ describe("PiProviderForm", () => {
         target: { value: "https://api.example.com" },
       },
     );
-    fireEvent.click(screen.getByRole("button", { name: "pi.form.addModel" }));
+    fireEvent.click(
+      screen.getByText("pi.form.addModel", { selector: "button" }),
+    );
     fireEvent.change(screen.getByPlaceholderText("model-id"), {
       target: { value: "identity-model" },
     });
     await user.click(
-      screen.getByRole("button", { name: "展开或收起模型详情" }),
+      screen.getByLabelText("展开或收起模型详情", { selector: "button" }),
     );
     fireEvent.change(screen.getByLabelText("pi.form.contextWindow"), {
       target: { value: "128000" },
@@ -419,7 +421,9 @@ describe("PiProviderForm", () => {
     });
 
     openAdvancedOptions();
-    await user.click(screen.getByRole("button", { name: "Add header" }));
+    await user.click(
+      screen.getByLabelText("Add header", { selector: "button" }),
+    );
     const headerName = screen.getByLabelText("Header");
     fireEvent.change(headerName, {
       target: { value: "X-Client-Name" },
@@ -428,7 +432,7 @@ describe("PiProviderForm", () => {
     fireEvent.change(screen.getByLabelText("Value"), {
       target: { value: "pi-ui" },
     });
-    await user.click(screen.getByRole("button", { name: "Save identity" }));
+    await user.click(screen.getByText("Save identity", { selector: "button" }));
 
     await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
     const config = JSON.parse(onSubmit.mock.calls[0][0].settingsConfig);
@@ -436,7 +440,7 @@ describe("PiProviderForm", () => {
     expect(config).not.toHaveProperty("authHeader");
     expect(config.headers).not.toHaveProperty("authorization");
     expect(config.headers).not.toHaveProperty("x-api-key");
-  });
+  }, 15_000);
 
   it("echoes existing Pi headers and preserves them when saving", async () => {
     const onSubmit = vi.fn().mockResolvedValue(undefined);

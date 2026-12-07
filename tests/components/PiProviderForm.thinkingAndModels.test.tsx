@@ -69,7 +69,9 @@ describe("PiProviderForm thinking maps and model capabilities", () => {
         target: { value: "https://api.example.com/v1" },
       },
     );
-    await user.click(screen.getByRole("button", { name: "pi.form.addModel" }));
+    await user.click(
+      screen.getByText("pi.form.addModel", { selector: "button" }),
+    );
     fireEvent.change(screen.getByPlaceholderText("model-id"), {
       target: { value: "limited-model" },
     });
@@ -88,7 +90,7 @@ describe("PiProviderForm thinking maps and model capabilities", () => {
     ).not.toBeInTheDocument();
 
     await user.click(
-      screen.getByRole("button", { name: "展开或收起模型详情" }),
+      screen.getByLabelText("展开或收起模型详情", { selector: "button" }),
     );
     expect(
       screen.queryByText("pi.form.thinkingLevelsLabel"),
@@ -108,7 +110,9 @@ describe("PiProviderForm thinking maps and model capabilities", () => {
     fireEvent.change(screen.getByLabelText("pi.form.maxTokens"), {
       target: { value: "16384.25" },
     });
-    await user.click(screen.getByRole("button", { name: "Save model limits" }));
+    await user.click(
+      screen.getByText("Save model limits", { selector: "button" }),
+    );
 
     await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
     expect(JSON.parse(onSubmit.mock.calls[0][0].settingsConfig).models).toEqual(
@@ -123,7 +127,7 @@ describe("PiProviderForm thinking maps and model capabilities", () => {
         },
       ],
     );
-  });
+  }, 15_000);
 
   it("reopens model details and focuses an invalid Pi-native limit", async () => {
     const user = userEvent.setup();

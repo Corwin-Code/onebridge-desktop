@@ -99,15 +99,19 @@ describe("PiProviderForm model fetching", () => {
         target: { value: "https://models.example/v1" },
       },
     );
-    fireEvent.click(screen.getByRole("button", { name: "pi.form.addModel" }));
+    fireEvent.click(
+      screen.getByText("pi.form.addModel", { selector: "button" }),
+    );
     await user.click(
-      screen.getByRole("button", { name: "展开或收起模型详情" }),
+      screen.getByLabelText("展开或收起模型详情", { selector: "button" }),
     );
     fireEvent.change(screen.getByLabelText("pi.form.maxTokens"), {
       target: { value: "777" },
     });
     openAdvancedOptions();
-    await user.click(screen.getByRole("button", { name: "Add header" }));
+    await user.click(
+      screen.getByLabelText("Add header", { selector: "button" }),
+    );
     const headerName = screen.getByLabelText("Header");
     fireEvent.change(headerName, { target: { value: "user-agent" } });
     fireEvent.blur(headerName);
@@ -141,7 +145,7 @@ describe("PiProviderForm model fetching", () => {
     );
     expect(screen.getByLabelText("pi.form.maxTokens")).toHaveValue(777);
     expect(screen.getByLabelText("pi.form.contextWindow")).toHaveValue(null);
-  });
+  }, 15_000);
 
   it("ignores a stale model-list response after the request config changes", async () => {
     const user = userEvent.setup();

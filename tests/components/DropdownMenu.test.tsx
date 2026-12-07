@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -21,9 +21,18 @@ function Example() {
   );
 }
 
+async function advance(ms: number) {
+  await act(() => vi.advanceTimersByTimeAsync(ms));
+}
+
 describe("DropdownMenu animation guard", () => {
   beforeEach(() => {
+    vi.useFakeTimers();
     vi.stubGlobal("PointerEvent", MouseEvent);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
   });
 
   it("ignores another pointer toggle for 200ms", async () => {
@@ -34,7 +43,7 @@ describe("DropdownMenu animation guard", () => {
     expect(screen.getByRole("menu")).toBeInTheDocument();
     expect(trigger).toHaveAttribute("aria-expanded", "true");
 
-    await act(() => new Promise((resolve) => window.setTimeout(resolve, 0)));
+    await advance(199);
 
     expect(document.body).toHaveStyle({ pointerEvents: "none" });
     expect(trigger).toHaveClass("aria-expanded:pointer-events-auto");
@@ -42,7 +51,7 @@ describe("DropdownMenu animation guard", () => {
     fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
     expect(trigger).toHaveAttribute("aria-expanded", "true");
 
-    await act(() => new Promise((resolve) => window.setTimeout(resolve, 220)));
+    await advance(1);
     fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
     expect(trigger).toHaveAttribute("aria-expanded", "false");
   });
@@ -57,7 +66,7 @@ describe("DropdownMenu animation guard", () => {
     fireEvent.keyDown(trigger, { key: "Enter" });
     expect(trigger).toHaveAttribute("aria-expanded", "true");
 
-    await act(() => new Promise((resolve) => window.setTimeout(resolve, 220)));
+    await advance(200);
     fireEvent.keyDown(trigger, { key: "Enter" });
     expect(trigger).toHaveAttribute("aria-expanded", "false");
   });
@@ -68,7 +77,7 @@ describe("DropdownMenu animation guard", () => {
 
     fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
     const content = screen.getByRole("menu");
-    await act(() => new Promise((resolve) => window.setTimeout(resolve, 220)));
+    await advance(200);
 
     fireEvent.keyDown(content, { key: "Escape" });
     expect(trigger).toHaveAttribute("aria-expanded", "false");
@@ -76,7 +85,7 @@ describe("DropdownMenu animation guard", () => {
     fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
     expect(trigger).toHaveAttribute("aria-expanded", "false");
 
-    await act(() => new Promise((resolve) => window.setTimeout(resolve, 220)));
+    await advance(200);
     fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
     expect(trigger).toHaveAttribute("aria-expanded", "true");
   });
@@ -111,7 +120,7 @@ describe("DropdownMenu animation guard", () => {
     fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
     expect(trigger).toHaveAttribute("aria-expanded", "true");
 
-    await act(() => new Promise((resolve) => window.setTimeout(resolve, 220)));
+    await advance(200);
     fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
     expect(trigger).toHaveAttribute("aria-expanded", "false");
   });
@@ -122,7 +131,7 @@ describe("DropdownMenu animation guard", () => {
 
     fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
     const content = screen.getByRole("menu");
-    await act(() => new Promise((resolve) => window.setTimeout(resolve, 220)));
+    await advance(200);
 
     fireEvent.keyDown(content, { key: "Escape" });
     expect(trigger).toHaveAttribute("aria-expanded", "false");
