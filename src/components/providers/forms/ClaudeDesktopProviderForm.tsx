@@ -1221,7 +1221,7 @@ export function ClaudeDesktopProviderForm({
                     <div className="space-y-2">
                       <Label>
                         {t("providerForm.apiFormat", {
-                          defaultValue: "上游格式",
+                          defaultValue: "模型服务格式",
                         })}
                       </Label>
                       <Select

@@ -24,9 +24,9 @@
     },
     {
       "type": "fix",
-      "zh": "路由模式下 Claude Code 的 haiku 档请求不再被上游拒绝",
-      "zh-TW": "路由模式下 Claude Code 的 haiku 檔請求不再被上游拒絕",
-      "en": "Routed Claude Code haiku-tier requests are no longer rejected by upstreams",
+      "zh": "路由模式下 Claude Code 的 haiku 档请求不再被模型服务拒绝",
+      "zh-TW": "路由模式下 Claude Code 的 haiku 檔請求不再被模型服務拒絕",
+      "en": "Routed Claude Code haiku-tier requests are no longer rejected by model services",
       "ja": "ルーティング時に Claude Code の haiku 枠のリクエストが上流で拒否されないように"
     }
   ]

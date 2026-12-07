@@ -57,7 +57,7 @@ export function codexHistorySplitToastExtras(
           defaultValue: "官方订阅",
         })
       : t("notifications.codexHistorySplit.thirdPartyBucket", {
-          defaultValue: "第三方供应商",
+          defaultValue: "自定义服务",
         });
 
   return {

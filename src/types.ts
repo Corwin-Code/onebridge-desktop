@@ -3,7 +3,7 @@ export type ProviderCategory =
   | "cn_official" // 开源官方（原"国产官方"）
   | "cloud_provider" // 云服务商（AWS Bedrock 等）
   | "aggregator" // 聚合网站
-  | "third_party" // 第三方供应商
+  | "third_party" // 自定义服务
   | "custom" // 自定义
   | "local" // 本机推理服务（Ollama、LM Studio 等）
   | "omo" // Oh My OpenCode

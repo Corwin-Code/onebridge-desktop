@@ -42,6 +42,25 @@ jobs:
           npm ci --prefix contract-source/deploy/onebridge-site
           node contract-source/deploy/onebridge-site/build-window.mjs "$RUNNER_TEMP/window"
           python tools/onebridge/verify_window.py contract-source "$RUNNER_TEMP/window"
+      - name: Check website navigation at Windows 125 and 150 percent scaling
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $site = Join-Path $env:RUNNER_TEMP 'website'
+          node contract-source/deploy/onebridge-site/build.mjs $site
+          if ($LASTEXITCODE -ne 0) { throw 'Website compilation failed' }
+          $chrome = Join-Path $env:ProgramFiles 'Google/Chrome/Application/chrome.exe'
+          if (Test-Path $chrome) {
+            node contract-source/deploy/onebridge-site/navigation-test.mjs --dir $site --browser $chrome
+          } else {
+            Push-Location contract-source/deploy/onebridge-site
+            try {
+              node ./node_modules/playwright-core/cli.js install --only-shell chromium
+              if ($LASTEXITCODE -ne 0) { throw 'Browser setup failed' }
+              node navigation-test.mjs --dir $site
+            } finally { Pop-Location }
+          }
+          if ($LASTEXITCODE -ne 0) { throw 'Navigation checks failed' }
       - run: corepack enable
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck

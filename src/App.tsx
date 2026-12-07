@@ -641,7 +641,7 @@ function App() {
       toast.warning(
         t("notifications.proxyOfficialWarning", {
           name: payload.providerName,
-          defaultValue: `当前供应商 ${payload.providerName} 是官方供应商，建议切换到第三方供应商后再使用代理接管`,
+          defaultValue: `当前供应商 ${payload.providerName} 是官方供应商，建议切换到自定义服务后再使用代理接管`,
         }),
         { duration: 8000 },
       );

@@ -34,7 +34,7 @@ export function BillingMultiplierField({
   const { t } = useTranslation();
   const invalid = !isValidBillingMultiplier(value);
   const label = t("providerForm.billingMultiplier", {
-    defaultValue: "供应商费用倍率",
+    defaultValue: "自定义服务的费用系数",
   });
 
   return (

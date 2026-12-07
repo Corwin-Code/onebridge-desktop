@@ -10,9 +10,9 @@
     },
     {
       "type": "fix",
-      "zh": "Codex 新建线程和自动化不再在 DeepSeek、xAI 等上游报错",
-      "zh-TW": "Codex 新建執行緒和自動化不再在 DeepSeek、xAI 等上游報錯",
-      "en": "Codex new threads and automations no longer fail on DeepSeek, xAI and similar upstreams",
+      "zh": "Codex 新建线程和自动化不再在 DeepSeek、xAI 等模型服务报错",
+      "zh-TW": "Codex 新建執行緒和自動化不再在 DeepSeek、xAI 等模型服務報錯",
+      "en": "Codex new threads and automations no longer fail on DeepSeek, xAI and similar endpoints",
       "ja": "Codex の新規スレッドと自動化が DeepSeek や xAI などでエラーにならないように"
     }
   ]

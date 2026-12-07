@@ -161,7 +161,7 @@ describe("ClaudeFormFields", () => {
     "Copilot %s 布局显示自动协议并禁用无效的手选格式",
     (variant) => {
       renderCopilotForm({ variant, apiFormat: "openai_responses" });
-      const control = screen.getByRole("combobox", { name: "上游格式" });
+      const control = screen.getByRole("combobox", { name: "模型服务格式" });
       expect(control).toBeDisabled();
       expect(control).toHaveTextContent("copilot.automaticFormat");
       expect(screen.getByText(/copilot.automaticFormatHint/)).toBeVisible();

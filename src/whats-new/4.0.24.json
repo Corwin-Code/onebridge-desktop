@@ -17,8 +17,8 @@
     },
     {
       "type": "fix",
-      "zh": "修复 DeepSeek Harness 第三方供应商不显示",
-      "zh-TW": "修正 DeepSeek Harness 第三方供應商不顯示",
+      "zh": "修复 DeepSeek Harness 自定义服务不显示",
+      "zh-TW": "修正 DeepSeek Harness 自訂服務不顯示",
       "en": "Fixed third-party providers missing in DeepSeek Harness",
       "ja": "DeepSeek Harness でサードパーティプロバイダーが表示されない問題を修正"
     },
