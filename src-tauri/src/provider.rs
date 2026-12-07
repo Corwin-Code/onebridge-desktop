@@ -362,6 +362,28 @@ pub struct ProviderManager {
     pub current: String,
 }
 
+fn read_usage_template_type<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> Result<Option<String>, D::Error> {
+    Ok(
+        Option::<String>::deserialize(d)?.map(|template| match template.as_str() {
+            "sub2api" => "usage-endpoint".to_owned(),
+            _ => template,
+        }),
+    )
+}
+
+#[cfg(test)]
+#[test]
+fn saved_usage_endpoint_template_keeps_working_after_rebranding() {
+    let old = serde_json::json!({"enabled": true, "language": "javascript", "code": "", "templateType": "sub2api"});
+    let script: UsageScript = serde_json::from_value(old).unwrap();
+    assert_eq!(
+        serde_json::to_value(script).unwrap()["templateType"],
+        "usage-endpoint"
+    );
+}
+
 /// 用量查询脚本配置
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UsageScript {
@@ -388,7 +410,11 @@ pub struct UsageScript {
     pub user_id: Option<String>,
     /// 模板类型（用于后端判断验证规则）
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[serde(rename = "templateType")]
+    #[serde(
+        default,
+        rename = "templateType",
+        deserialize_with = "read_usage_template_type"
+    )]
     pub template_type: Option<String>,
     /// 自动查询间隔（单位：分钟，0 表示禁用自动查询）
     #[serde(skip_serializing_if = "Option::is_none")]

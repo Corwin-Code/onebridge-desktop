@@ -68,7 +68,7 @@ pub(crate) enum Action {
     },
 }
 pub(super) fn origin() -> Result<String, String> {
-    let raw = option_env!("ONEBRIDGE_GATEWAY_ORIGIN").ok_or("此构建尚未配置 OneBridge 网关")?;
+    let raw = option_env!("ONEBRIDGE_GATEWAY_ORIGIN").unwrap_or("https://api.onebridge.site");
     let u = url::Url::parse(raw).map_err(|_| "网关地址无效")?;
     if u.scheme() != "https"
         || u.host_str().is_none()
@@ -167,7 +167,10 @@ impl Api {
             status,
             reason: reason.into(),
         };
-        let mut req = self.http.request(method, format!("{}{}", self.base, path));
+        let mut req = self
+            .http
+            .request(method, format!("{}{}", self.base, path))
+            .header("OneBridge-Contract", "0.1.0-draft.4");
         if let Some(key) = device {
             req = req.header("x-api-key", key)
         }
@@ -337,7 +340,8 @@ pub(crate) async fn onebridge_action(
                 "signed_in": vault::read("session-slot")?.is_some(),
                 "requires_2fa": CHALLENGE.lock().await.is_some(),
                 "claude_code": managed::local(Tool::ClaudeCode),
-                "codex_cli": managed::local(Tool::CodexCli)
+                "codex_cli": managed::local(Tool::CodexCli),
+                "workbuddy": managed::local(Tool::WorkBuddy)
             }))
         }
         Action::Logout => {

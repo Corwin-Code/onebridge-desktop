@@ -2,11 +2,11 @@
 
 桌面候选版的构建、契约锁和真机验收入口见[邀请试点桌面发行](invitation-build.md)。
 
-当前候选分支基于 CC Switch 的 Tauri、Rust、React、TypeScript 代码，已接入独立应用、双模式和托管设备。首发覆盖 Claude Code 和 Codex CLI。桌面负责接入、扫码和查看最近用量，完整账务与管理操作由服务端 Web 控制台承载。[全局架构](https://github.com/Corwin-Code/onebridge-server/blob/main/docs/onebridge/onebridge_v1_architecture.md)
+当前候选版使用 Tauri、Rust、React 和 TypeScript。托管工具包括 Claude Code、Codex（CLI 与桌面端）和 WorkBuddy。桌面负责原生配置、扫码和查看最近用量，完整账务与管理操作由 Web 控制台承载。[全局架构](https://github.com/Corwin-Code/onebridge-server/blob/main/docs/onebridge/onebridge_v1_architecture.md)
 
 ## 服务端契约
 
-对接版本为 OpenAPI 3.1.1 的 `0.1.0-draft.2`，服务端文件 SHA-256 为 `a09daac48c63998fb9013c06ee2eef4f6c8297aab679a44102265fa9116a961b`。联调与生成类型时从固定快照读取 JSON，升级时同时记录新摘要。控制面字段、示例和错误码由服务端维护。[固定版本的契约 JSON](https://github.com/Corwin-Code/onebridge-server/blob/08487ecfc5f7ed969afe02c7c4ba894ab9ead73c/contracts/onebridge/v1/openapi.json) · [服务端交接与协议测试](https://github.com/Corwin-Code/onebridge-server/blob/main/docs/onebridge/README.md)
+基础控制面使用 draft.2，桌面认证使用 draft.3，三工具通过 `OneBridge-Contract: 0.1.0-draft.4` 协商。三个 OpenAPI 3.1.1 快照的提交、路径和摘要由契约锁固定。WorkBuddy 向其原生 Chat Completions 入口发送请求，再由网关转换为 Responses。[契约锁](../../contracts/onebridge/lock.json) · [服务端交接与协议测试](https://github.com/Corwin-Code/onebridge-server/blob/main/docs/onebridge/README.md)
 
 ## 改动入口与 PR 4 验收
 
@@ -17,7 +17,7 @@
 | [Claude 配置](../../src-tauri/src/live/project/claude.rs) · [Codex 配置](../../src-tauri/src/live/project/codex.rs) | 用户会话和刷新令牌进系统钥匙串。每个工具使用独立可撤销设备 Key，Rust 短时注入原生文件。Claude Code 走 Messages，Codex 使用独立 provider、`wire_api = "responses"` 并保留原有官方登录。退出桌面，在新终端用两个 CLI 各做一次工具往返。 |
 | [现有配置写入和备份](../../src-tauri/src/live/engine.rs) · [SQLite 备份与导出](../../src-tauri/src/database/backup.rs) | 接管或恢复前比对文件摘要，外部工具已改写时提示用户选择。原生配置及临时文件在 Unix 用 `0600`，Windows 用当前用户 ACL。应用数据只保留绑定 ID、掩码和模板，使用合成 Key 检查 SQLite/WAL、备份、导出、同步、日志与诊断包。 |
 
-**设备恢复。** 重装或从脱敏备份恢复时，先按已登录用户查询设备列表。主动轮换使用当前 `expected_binding_id` 和幂等键。只知道绑定 ID 时只能展示服务端绑定状态，要显示“本机 Key 有效”，须以当前会话和实际 Key 完成免费 ping。真实用户凭据只参与本地原生配置及其授权请求。
+**设备恢复。** 重装或从脱敏备份恢复时，先按已登录用户查询设备列表。主动轮换使用当前 `expected_binding_id` 和幂等键。界面依据服务端返回值展示绑定状态。运维可通过认证边缘接口验证实际 Key。真实用户凭据只参与本地原生配置及其授权请求。
 
 **充值与账单。** 由 `qr_payload` 在本地制码，轮询自己的订单，在已付款待入账和已到账两种状态显示不同提示。所有服务额度按 CNY 的整数字符串精确解析，¥1 对应 `100000000` 单位。已知零和未知分别显示，覆盖今日消费、缓存节省、token 读写及 TTFT。体检与复制请求 ID 为 V1 范围，服务端诊断码上报排入 V1.5。
 
@@ -62,4 +62,4 @@ gh pr checks "$sync_branch" --repo Corwin-Code/onebridge-desktop --required --wa
 
 ## 桌面施工原型与新增交互
 
-登录、顶栏外观、双工具接入及原型摘要见 [PR 4 增量实施计划](pr4-implementation.md)。原型的演示数据由真实的控制面响应替换。
+登录、顶栏外观、三工具接入及原型摘要见 [PR 4 增量实施计划](pr4-implementation.md)。窗口使用实际控制面响应。

@@ -36,3 +36,6 @@
 *.ttf binary
 *.exe binary
 *.dll binary
+# Preserve the exact approved visual reference on Windows and macOS.
+design/onebridge/desktop-source.html -text -whitespace
+src/public/window/** -text -whitespace

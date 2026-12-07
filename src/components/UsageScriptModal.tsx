@@ -87,7 +87,7 @@ const generatePresetTemplates = (
     method: "GET",
     headers: {
       "Authorization": "Bearer {{apiKey}}",
-      "User-Agent": "cc-switch/1.0"
+      "User-Agent": "onebridge/1.0"
     }
   },
   extractor: function(response) {
@@ -106,7 +106,7 @@ const generatePresetTemplates = (
     headers: {
       "Content-Type": "application/json",
       "Authorization": "Bearer {{accessToken}}",
-      "User-Agent": "cc-switch/1.0",
+      "User-Agent": "onebridge/1.0",
       "New-Api-User": "{{userId}}"
     },
   },
@@ -127,15 +127,15 @@ const generatePresetTemplates = (
   },
 })`,
 
-  // Sub2API 的 /v1/usage 用 API Key 认证；供应商地址带不带 /v1 都能拼出同一个地址。
+  // API gateway 的 /v1/usage 用 API Key 认证；供应商地址带不带 /v1 都能拼出同一个地址。
   // 订阅分组不限量时 remaining 为 -1，不当作余额显示
-  [TEMPLATE_TYPES.SUB2API]: `({
+  [TEMPLATE_TYPES.USAGE_ENDPOINT]: `({
   request: {
     url: "{{baseUrl}}".replace(/\\/+$/, "").replace(/\\/v1$/, "") + "/v1/usage",
     method: "GET",
     headers: {
       "Authorization": "Bearer {{apiKey}}",
-      "User-Agent": "cc-switch/1.0"
+      "User-Agent": "onebridge/1.0"
     }
   },
   extractor: function (response) {
@@ -179,7 +179,7 @@ const TEMPLATE_NAME_KEYS: Record<string, string> = {
   [TEMPLATE_TYPES.CUSTOM]: "usageScript.templateCustom",
   [TEMPLATE_TYPES.GENERAL]: "usageScript.templateGeneral",
   [TEMPLATE_TYPES.NEW_API]: "usageScript.templateNewAPI",
-  [TEMPLATE_TYPES.SUB2API]: "usageScript.templateSub2API",
+  [TEMPLATE_TYPES.USAGE_ENDPOINT]: "usageScript.templateUsageEndpoint",
   [TEMPLATE_TYPES.GITHUB_COPILOT]: "usageScript.templateCopilot",
   [TEMPLATE_TYPES.TOKEN_PLAN]: "usageScript.templateTokenPlan",
   [TEMPLATE_TYPES.BALANCE]: "usageScript.templateBalance",
@@ -886,7 +886,7 @@ const UsageScriptModal: React.FC<UsageScriptModalProps> = ({
         });
       } else if (
         presetName === TEMPLATE_TYPES.GENERAL ||
-        presetName === TEMPLATE_TYPES.SUB2API
+        presetName === TEMPLATE_TYPES.USAGE_ENDPOINT
       ) {
         setScript({
           ...script,
@@ -962,7 +962,7 @@ const UsageScriptModal: React.FC<UsageScriptModalProps> = ({
 
   const shouldShowCredentialsConfig =
     selectedTemplate === TEMPLATE_TYPES.GENERAL ||
-    selectedTemplate === TEMPLATE_TYPES.SUB2API ||
+    selectedTemplate === TEMPLATE_TYPES.USAGE_ENDPOINT ||
     selectedTemplate === TEMPLATE_TYPES.NEW_API ||
     (selectedTemplate === TEMPLATE_TYPES.TOKEN_PLAN &&
       script.codingPlanProvider === "zenmux");
@@ -1230,7 +1230,7 @@ const UsageScriptModal: React.FC<UsageScriptModalProps> = ({
 
                 <div className="grid gap-4 md:grid-cols-2">
                   {(selectedTemplate === TEMPLATE_TYPES.GENERAL ||
-                    selectedTemplate === TEMPLATE_TYPES.SUB2API) && (
+                    selectedTemplate === TEMPLATE_TYPES.USAGE_ENDPOINT) && (
                     <>
                       <div className="space-y-2">
                         <Label htmlFor="usage-api-key">
@@ -1710,7 +1710,7 @@ const UsageScriptModal: React.FC<UsageScriptModalProps> = ({
     method: "POST",
     headers: {
       "Authorization": "Bearer {{apiKey}}",
-      "User-Agent": "cc-switch/1.0"
+      "User-Agent": "onebridge/1.0"
     }
   },
   extractor: function(response) {

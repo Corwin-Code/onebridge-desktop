@@ -1,6 +1,6 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
-import OneBridgeExperience from "./components/OneBridgeExperience";
+import OneBridgeExperience from "./components/OneBridgeWindow";
 import { DatabaseUpgrade } from "./components/DatabaseUpgrade";
 import { UpdateProvider } from "./contexts/UpdateContext";
 import "./index.css";

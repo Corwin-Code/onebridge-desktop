@@ -32,8 +32,8 @@ vi.mock("@/components/JsonEditor", () => ({
 }));
 
 const provider: Provider = {
-  id: "sub2api-site",
-  name: "Example Sub2API",
+  id: "usage-endpoint-site",
+  name: "Example Usage Endpoint",
   settingsConfig: {
     env: {
       ANTHROPIC_BASE_URL: "https://api.example.com",
@@ -71,13 +71,13 @@ function renderModal(
   );
 }
 
-describe("UsageScriptModal Sub2API template", () => {
-  it("fills the /v1/usage script and saves it as the sub2api template", async () => {
+describe("UsageScriptModal Usage Endpoint template", () => {
+  it("fills the /v1/usage script and saves it as the usage-endpoint template", async () => {
     const onSave = vi.fn();
     renderModal(onSave);
 
     await userEvent.click(
-      screen.getByRole("button", { name: "usageScript.templateSub2API" }),
+      screen.getByRole("button", { name: "usageScript.templateUsageEndpoint" }),
     );
 
     const code = (
@@ -95,22 +95,22 @@ describe("UsageScriptModal Sub2API template", () => {
       screen.getByRole("button", { name: "usageScript.saveConfig" }),
     );
     expect(onSave).toHaveBeenCalledWith(
-      expect.objectContaining({ templateType: "sub2api", code }),
+      expect.objectContaining({ templateType: "usage-endpoint", code }),
     );
   });
 
-  it("reopens a script saved with the sub2api template as that template", async () => {
+  it("reopens a script saved with the usage-endpoint template as that template", async () => {
     const onSave = vi.fn();
     renderModal(onSave, {
       ...provider.meta!.usage_script!,
-      templateType: "sub2api",
+      templateType: "usage-endpoint",
     });
 
     await userEvent.click(
       screen.getByRole("button", { name: "usageScript.saveConfig" }),
     );
     expect(onSave).toHaveBeenCalledWith(
-      expect.objectContaining({ templateType: "sub2api" }),
+      expect.objectContaining({ templateType: "usage-endpoint" }),
     );
   });
 });

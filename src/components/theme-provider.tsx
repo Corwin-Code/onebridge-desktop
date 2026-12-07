@@ -61,7 +61,7 @@ export function ThemeProvider({
     const stored =
       window.localStorage.getItem(storageKey) ??
       (storageKey === "onebridge.themeMode"
-        ? window.localStorage.getItem("cc-switch-theme")
+        ? window.localStorage.getItem("onebridge-theme")
         : null);
     if (stored === "light" || stored === "dark" || stored === "system") {
       return stored;

@@ -48,7 +48,6 @@ import _soruxgpt from "./soruxgpt.jpg";
 import _soshow from "./soshow.png";
 import _streamlake from "./streamlake.svg?url";
 import _stringai from "./stringai.png";
-import _sub2api from "./sub2api.svg?url";
 import _subrouter from "./subrouter.svg?url";
 import _sudocode from "./sudocode.png";
 import _sudocodeUs from "./sudocode-us.png";
@@ -212,7 +211,6 @@ export const iconUrls: Record<string, string> = {
   soshow: _soshow,
   streamlake: _streamlake,
   stringai: _stringai,
-  sub2api: _sub2api,
   subrouter: _subrouter,
   sudocode: _sudocode,
   "sudocode-us": _sudocodeUs,
