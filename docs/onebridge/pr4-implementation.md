@@ -1,4 +1,10 @@
-# PR 4 增量实施计划 · 登录、外观与双工具接入
+# PR 4 实施与验收 · 登录、原生接入与三端界面
+
+本版使用 `onebridge_desktop.html`，SHA-256 为 `6fc9fa992c4b345ff87a0cb757919f267f7a608432c540628b977f0f6442a018`。暖米白窗口支持简洁与专业模式，数据和操作由 Tauri IPC 提供。官网预览使用同一份窗口构建。登录沿用 draft.3，WorkBuddy 通过 draft.4 接入。[契约锁](../../contracts/onebridge/lock.json)
+
+## 历史认证与接管计划
+
+以下为 draft.2 / draft.3 阶段的记录。当前的浅色外观、三工具和运维诊断范围见本页末尾的三端发布核对。
 
 桌面视觉和交互以私有 `docs-local/onebridge/` 中的《OneBridge Desktop — 0.1.0-draft.2 精确对齐 V1 施工原型》为基准，SHA-256 为 `1eb547954b3147170419e4319ed0c6d71efbde2a2c0eec574393bd8c05f32dfc`。以登录窗口、简洁版工具卡、账户与账单、原生扫码、体检及专业版入口为逐屏对照项。模拟登录、二维码和原型示例数字均需接实际控制面。认证变化使用服务端独立版本化的 draft.3 快照。[服务端契约](https://github.com/Corwin-Code/onebridge-server/blob/onebridge/v1-rollout/contracts/onebridge/v1/draft.3/openapi.json)
 
