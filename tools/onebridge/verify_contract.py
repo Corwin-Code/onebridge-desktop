@@ -12,7 +12,7 @@ def main():
                         help="verify the committed bytes of the checked-out, pinned Git revision")
     args = parser.parse_args()
     lock = json.loads((Path(__file__).resolve().parents[2] / "contracts/onebridge/lock.json").read_text())
-    contracts = [lock, lock["desktop_auth"]] if args.server.is_dir() else [lock]
+    contracts = [lock, lock["desktop_auth"], lock["workbuddy"]] if args.server.is_dir() else [lock]
     if args.pinned_commit:
         git = ["git", "-C", str(args.server)]
         revision = subprocess.check_output(git + ["rev-parse", "HEAD"], text=True).strip()

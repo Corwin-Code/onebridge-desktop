@@ -8,13 +8,14 @@ import { OneBridgeLogin } from "./OneBridgeLogin";
 import { useTheme } from "./theme-provider";
 import { settingsApi } from "../lib/api/settings";
 
-type Tool = "claude_code" | "codex_cli";
+type Tool = "claude_code" | "codex_cli" | "workbuddy";
 interface Local {
   configured: boolean;
   signed_in: boolean;
   requires_2fa?: boolean;
   origin?: string;
   claude_code: { installed: boolean; managed: boolean; config_path?: string };
+  workbuddy?: { installed: boolean; managed: boolean; config_path?: string };
   codex_cli: { installed: boolean; managed: boolean; config_path?: string };
 }
 interface Profile {
@@ -71,8 +72,9 @@ interface Checkout {
 }
 const modeKey = "onebridge.experienceMode",
   orderKey = "onebridge.pendingOrder";
-const tools: Tool[] = ["claude_code", "codex_cli"];
+const tools: Tool[] = ["claude_code", "codex_cli", "workbuddy"];
 function label(tool: Tool) {
+  if (tool === "workbuddy") return "WorkBuddy";
   return tool === "codex_cli" ? i18n.t("onebridge.codexShared") : "Claude Code";
 }
 function ThemeControl() {
@@ -176,7 +178,7 @@ export default function OneBridgeExperience() {
     </>
   );
 }
-function Simple({ onPro }: { onPro: () => void }) {
+export function Simple({ onPro }: { onPro: () => void }) {
   const [local, setLocal] = useState<Local>(),
     [profile, setProfile] = useState<Profile>(),
     [summary, setSummary] = useState<Summary>(),
@@ -197,7 +199,7 @@ function Simple({ onPro }: { onPro: () => void }) {
     models[tool] ?? profile?.routes.find((r) => r.tool === tool)?.model;
   async function connect(tool: Tool, allowRotation: boolean) {
     const model = selectedModel(tool);
-    if (!model || local?.[tool].managed) return;
+    if (!model || local?.[tool]?.managed) return;
     await request("takeover", {
       tool,
       model,
@@ -212,7 +214,7 @@ function Simple({ onPro }: { onPro: () => void }) {
   }
   async function connectAll() {
     for (const tool of tools) {
-      if (local?.[tool].managed) continue;
+      if (local?.[tool]?.managed) continue;
       if (!selectedModel(tool)) {
         setToolResults((previous) => ({
           ...previous,
@@ -374,7 +376,7 @@ function Simple({ onPro }: { onPro: () => void }) {
               disabled={
                 busy ||
                 !tools.some(
-                  (tool) => !local?.[tool].managed && selectedModel(tool),
+                  (tool) => !local?.[tool]?.managed && selectedModel(tool),
                 )
               }
               onClick={() => void run(connectAll)}
@@ -470,30 +472,6 @@ function Simple({ onPro }: { onPro: () => void }) {
                     }
                   >
                     {i18n.t("onebridge.takeover")}
-                  </button>
-                )}
-                {local?.signed_in && (
-                  <button
-                    className={btn}
-                    onClick={() =>
-                      void run(async () => {
-                        const p = await request<{
-                          request_id: string;
-                          device_check?: { state: string };
-                        }>("ping", { tool: installed?.managed ? tool : null });
-                        setNotice(
-                          "" +
-                            i18n.t("onebridge.reachable") +
-                            " " +
-                            (p.device_check?.state ??
-                              i18n.t("onebridge.authenticated")) +
-                            " · " +
-                            p.request_id,
-                        );
-                      })
-                    }
-                  >
-                    {i18n.t("onebridge.diagnostics")}
                   </button>
                 )}
               </article>

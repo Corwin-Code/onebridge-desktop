@@ -35,7 +35,7 @@ vi.mock("@/lib/toast", () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }));
 
-const STORAGE_KEY = "cc-switch:terminal:recent-dirs";
+const STORAGE_KEY = "onebridge:terminal:recent-dirs";
 const provider = {
   id: "p1",
   name: "Relay",
@@ -245,16 +245,16 @@ describe("OpenTerminalDialog", () => {
       skipPermissions: true,
     });
     expect(
-      window.localStorage.getItem("cc-switch:terminal:skip-permissions:claude"),
+      window.localStorage.getItem("onebridge:terminal:skip-permissions:claude"),
     ).toBe("1");
     expect(
-      window.localStorage.getItem("cc-switch:terminal:skip-permissions:agy"),
+      window.localStorage.getItem("onebridge:terminal:skip-permissions:agy"),
     ).toBeNull();
   });
 
   it("prefills the remembered skip-permissions choice", () => {
     window.localStorage.setItem(
-      "cc-switch:terminal:skip-permissions:claude",
+      "onebridge:terminal:skip-permissions:claude",
       "1",
     );
     renderDialog();
@@ -282,10 +282,10 @@ describe("OpenTerminalDialog", () => {
       extraArgs: '--debug --append-system-prompt "be brief"',
     });
     expect(
-      window.localStorage.getItem("cc-switch:terminal:extra-args:claude"),
+      window.localStorage.getItem("onebridge:terminal:extra-args:claude"),
     ).toBe('--debug --append-system-prompt "be brief"');
     expect(
-      window.localStorage.getItem("cc-switch:terminal:extra-args:codex"),
+      window.localStorage.getItem("onebridge:terminal:extra-args:codex"),
     ).toBeNull();
   });
 
@@ -310,7 +310,7 @@ describe("OpenTerminalDialog", () => {
 
   it("prefills the remembered extra arguments", () => {
     window.localStorage.setItem(
-      "cc-switch:terminal:extra-args:claude",
+      "onebridge:terminal:extra-args:claude",
       "--debug",
     );
     renderDialog();

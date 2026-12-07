@@ -31,7 +31,7 @@ export interface ZCodeProviderPreset {
 /**
  * Official ZCode provider presets.
  *
- * cc-switch stores each provider in the ZCodeProviderConfig shape
+ * onebridge stores each provider in the ZCodeProviderConfig shape
  * { name, kind, options:{baseURL,apiKey}, enabled, source, models } and the
  * backend derives a `provider_config.json` personal rule from it: when the
  * baseURL matches a template in ZCode's builtin catalog

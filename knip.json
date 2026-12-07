@@ -1,6 +1,11 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "ignoreExportsUsedInFile": true,
-  "ignore": ["src/components/ui/**"],
-  "ignoreDependencies": ["@vitest/coverage-v8"]
+  "ignore": [
+    "src/components/ui/**",
+    "src/public/window/**"
+  ],
+  "ignoreDependencies": [
+    "@vitest/coverage-v8"
+  ]
 }

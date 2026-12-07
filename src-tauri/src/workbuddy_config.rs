@@ -63,6 +63,10 @@ fn read(path: &Path) -> Result<Map<String, Value>, AppError> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
         Err(e) => return Err(AppError::io(path, e)),
     };
+    parse_document(&text, path)
+}
+
+pub(crate) fn parse_document(text: &str, path: &Path) -> Result<Map<String, Value>, AppError> {
     let text = text.trim_start_matches('\u{feff}').trim();
     if text.is_empty() {
         return Ok(Map::new());

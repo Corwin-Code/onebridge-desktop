@@ -16,12 +16,15 @@ use uuid::Uuid;
 pub(crate) enum Tool {
     ClaudeCode,
     CodexCli,
+    #[serde(rename = "workbuddy")]
+    WorkBuddy,
 }
 impl Tool {
     pub(super) fn name(self) -> &'static str {
         match self {
             Self::ClaudeCode => "claude_code",
             Self::CodexCli => "codex_cli",
+            Self::WorkBuddy => "workbuddy",
         }
     }
     pub(super) fn path(self) -> PathBuf {
@@ -31,6 +34,7 @@ impl Tool {
                 .filter(|p| p.is_absolute())
                 .unwrap_or_else(crate::config::get_claude_config_dir)
                 .join("settings.json"),
+            Self::WorkBuddy => crate::workbuddy_config::config_path(),
             Self::CodexCli => std::env::var_os("CODEX_HOME")
                 .map(PathBuf::from)
                 .filter(|p| p.is_absolute())
@@ -156,6 +160,37 @@ fn patched(
             top.insert("model".into(), json!(model));
             serde_json::to_vec_pretty(&obj).map_err(|_| "Claude 配置无法序列化".into())
         }
+        Tool::WorkBuddy => {
+            let source =
+                std::str::from_utf8(old.unwrap_or(b"")).map_err(|_| "WorkBuddy 配置不是 UTF-8")?;
+            let mut top = crate::workbuddy_config::parse_document(source, Path::new("models.json"))
+                .map_err(|_| "WorkBuddy 配置 JSON 无效")?;
+            if top.get("models").is_some_and(Value::is_null) {
+                top.insert("models".into(), json!([]));
+            }
+            let models = top
+                .entry("models")
+                .or_insert_with(|| json!([]))
+                .as_array_mut()
+                .ok_or("WorkBuddy models 应为数组")?;
+            if models
+                .iter()
+                .any(|entry| entry["id"].as_str() == Some(model))
+            {
+                return Err("同一模型已存在，请先核对 WorkBuddy 自定义模型".into());
+            }
+            models.push(json!({"id":model, "name":format!("OneBridge · {model}"), "vendor":"OpenAI",
+                "url":format!("{origin}/v1/chat/completions"), "apiKey":key, "supportsToolCall":true, "supportsImages":false}));
+            if let Some(v) = top.get_mut("availableModels") {
+                let list = v
+                    .as_array_mut()
+                    .ok_or("WorkBuddy availableModels 应为数组")?;
+                if !list.iter().any(|e| e.as_str() == Some(model)) {
+                    list.push(json!(model));
+                }
+            }
+            serde_json::to_vec_pretty(&top).map_err(|_| "WorkBuddy 配置无法序列化".into())
+        }
         Tool::CodexCli => {
             let text =
                 std::str::from_utf8(old.unwrap_or(b"")).map_err(|_| "Codex 配置不是 UTF-8")?;
@@ -261,6 +296,14 @@ pub(super) fn actual_key(j: &Journal, tool: Tool) -> Result<String, String> {
         Tool::ClaudeCode => serde_json::from_slice::<Value>(&raw)
             .ok()
             .and_then(|v| v["env"]["ANTHROPIC_AUTH_TOKEN"].as_str().map(str::to_owned)),
+        Tool::WorkBuddy => serde_json::from_slice::<Value>(&raw).ok().and_then(|v| {
+            v["models"]
+                .as_array()?
+                .iter()
+                .filter_map(|m| m["apiKey"].as_str())
+                .find(|k| k.len() == 74 && super::contains_key(k.as_bytes()))
+                .map(str::to_owned)
+        }),
         Tool::CodexCli => std::str::from_utf8(&raw)
             .ok()
             .and_then(|s| s.parse::<DocumentMut>().ok())
@@ -311,10 +354,10 @@ pub(super) fn installation() -> Result<String, String> {
     Ok(id)
 }
 pub(super) fn local(tool: Tool) -> Value {
-    let executable = if tool == Tool::ClaudeCode {
-        "claude"
-    } else {
-        "codex"
+    let executable = match tool {
+        Tool::ClaudeCode => "claude",
+        Tool::CodexCli => "codex",
+        Tool::WorkBuddy => "workbuddy",
     };
     let installed = std::env::var_os("PATH").is_some_and(|path| {
         std::env::split_paths(&path).any(|d| {
@@ -328,6 +371,15 @@ pub(super) fn local(tool: Tool) -> Value {
         })
     });
     let path = tool.path();
+    let installed = installed
+        || (tool == Tool::WorkBuddy
+            && (path.is_file()
+                || Path::new("/Applications/WorkBuddy.app").is_dir()
+                || std::env::var_os("LOCALAPPDATA").is_some_and(|base| {
+                    PathBuf::from(base)
+                        .join("Programs/WorkBuddy/WorkBuddy.exe")
+                        .is_file()
+                })));
     json!({"installed":installed,"has_config":path.is_file(),"config_path":path,"managed":journal_path(&root(),tool).is_file()})
 }
 #[cfg(test)]
@@ -339,6 +391,7 @@ mod tests {
         let key = format!("ob_device_{}", "f".repeat(64));
         let pass = "test-only";
         for (tool, original) in [
+            (Tool::WorkBuddy, br#"{"models":[{"id":"previous","extra":true}],"availableModels":["previous"],"extra":true}"#.as_slice()),
             (
                 Tool::ClaudeCode,
                 b"{\"env\":{\"KEEP\":\"yes\",\"ANTHROPIC_API_KEY\":\"previous\"}}".as_slice(),
@@ -369,6 +422,17 @@ mod tests {
             assert!(!super::super::contains_key(
                 &fs::read(journal_path(tmp.path(), tool)).unwrap()
             ));
+            assert_eq!(actual_key(&journal,tool).unwrap(),key);
+            #[cfg(unix)] {
+                use std::os::unix::fs::PermissionsExt;
+                assert_eq!(fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
+            }
+            if tool==Tool::WorkBuddy {
+                let doc:Value=serde_json::from_slice(&installed).unwrap();
+                assert_eq!(doc["models"][0]["extra"],true);
+                assert_eq!(doc["models"][1]["url"],"https://gateway.invalid/v1/chat/completions");
+                assert_eq!(doc["availableModels"],json!(["previous","fixture"]));
+            }
             fs::write(&path, b"external change").unwrap();
             assert!(restore(&journal).is_err());
             assert_eq!(fs::read(&path).unwrap(), b"external change");

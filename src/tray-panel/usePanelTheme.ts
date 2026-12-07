@@ -9,7 +9,7 @@ function readChoice(): ThemeChoice {
   try {
     const stored =
       window.localStorage.getItem(THEME_STORAGE_KEY) ??
-      window.localStorage.getItem("cc-switch-theme");
+      window.localStorage.getItem("onebridge-theme");
     if (stored === "light" || stored === "dark") return stored;
   } catch {
     // 读不到按跟随系统
