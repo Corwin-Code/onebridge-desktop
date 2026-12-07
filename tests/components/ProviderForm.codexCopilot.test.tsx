@@ -183,7 +183,7 @@ function renderForm(
 }
 
 function formatControl() {
-  return screen.getByRole("combobox", { name: "上游格式" });
+  return screen.getByRole("combobox", { name: "模型服务格式" });
 }
 
 const formatLabels = {
@@ -592,7 +592,7 @@ requires_openai_auth = true`;
       screen.queryByTestId("selected-copilot-account"),
     ).not.toBeInTheDocument();
 
-    // 普通 Responses 卡的高级区默认折叠，上游格式在里面。
+    // 普通 Responses 卡的高级区默认折叠，模型服务格式在里面。
     fireEvent.click(screen.getByRole("button", { name: /高级选项/ }));
     await selectFormat("openai_chat");
     fireEvent.click(screen.getByRole("button", { name: "save" }));

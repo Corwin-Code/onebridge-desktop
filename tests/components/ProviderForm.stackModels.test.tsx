@@ -139,7 +139,7 @@ describe("ProviderForm Stack layout (Claude Code)", () => {
     renderForm("claude", vi.fn());
 
     expect(
-      screen.getByRole("button", { name: "上游格式" }),
+      screen.getByRole("button", { name: "模型服务格式" }),
     ).toBeInTheDocument();
     expect(screen.queryByText(/一般无需修改/)).toBeNull();
     fireEvent.click(

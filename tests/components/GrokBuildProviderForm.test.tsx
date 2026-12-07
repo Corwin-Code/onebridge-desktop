@@ -128,9 +128,9 @@ describe("GrokBuildProviderForm", () => {
       500000,
     );
     // 默认的 Responses 格式不再把高级区自动展开。
-    expect(screen.queryByText("上游格式")).toBeNull();
+    expect(screen.queryByText("模型服务格式")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /高级选项/ }));
-    expect(screen.getByText("上游格式")).toBeInTheDocument();
+    expect(screen.getByText("模型服务格式")).toBeInTheDocument();
   });
 
   it("keeps the Grok client on Responses when the upstream uses Chat", async () => {
@@ -351,7 +351,7 @@ context_window = 500000
 
     await user.click(screen.getByRole("button", { name: /高级选项/ }));
     expect(
-      screen.getByText(/把请求中的 reasoning effort 转成上游 Chat 参数/),
+      screen.getByText(/把请求中的 reasoning effort 转成模型服务 Chat 参数/),
     ).toBeInTheDocument();
     expect(screen.queryByText(/Codex 的 reasoning\.effort/)).toBeNull();
   });

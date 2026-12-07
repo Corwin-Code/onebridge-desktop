@@ -167,7 +167,7 @@ describe("CodexFormFields direct layout", () => {
     expect(screen.getByText("模型列表")).toBeVisible();
     // 「第一行是默认模型」写在「模型列表」后面的「?」里。
     expect(screen.getByRole("button", { name: "模型列表" })).toBeVisible();
-    expect(screen.queryByText("上游格式")).toBeNull();
+    expect(screen.queryByText("模型服务格式")).toBeNull();
     expect(document.getElementById("codexDefaultModel")).toBeNull();
     expect(
       screen.getAllByRole("button", { name: /providerForm\.fetchModels/ }),
@@ -221,7 +221,7 @@ describe("CodexFormFields help tips", () => {
   it("puts field explanations behind「?」and keeps consequences on the page", () => {
     renderCodexForm({
       apiFormat: "anthropic",
-      // 有地址栏的卡才显示上游格式。
+      // 有地址栏的卡才显示模型服务格式。
       shouldShowSpeedTest: true,
       catalogModels: [],
       onCatalogModelsChange: vi.fn(),
@@ -231,7 +231,7 @@ describe("CodexFormFields help tips", () => {
       expect(screen.getByRole("button", { name })).toBeInTheDocument();
     }
     // Anthropic 格式的高级区自动展开：后果提示仍在页面上，说明在字段名后的「?」里。
-    for (const name of ["上游格式", "认证字段", "最大输出 tokens"]) {
+    for (const name of ["模型服务格式", "认证字段", "最大输出 tokens"]) {
       expect(screen.getByRole("button", { name })).toBeInTheDocument();
     }
     expect(
