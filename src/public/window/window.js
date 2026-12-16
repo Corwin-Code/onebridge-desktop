@@ -1,4 +1,4 @@
-import exampleReceipt from './session-example.js';
+import sample from './session-example.js';
 
     function buildLogoSvg(size) {
       return `
@@ -14,7 +14,8 @@ import exampleReceipt from './session-example.js';
         simple: '简洁版',
         pro: '专业版',
         avail: '可用',
-        frozen: '冻结中',
+        frozen: '待结算',
+        savings: '本月缓存省费',
         navTools: '我的 CLI 工具',
         navProviders: '多供应商管理',
         navMcp: 'MCP 与 Prompts',
@@ -24,15 +25,15 @@ import exampleReceipt from './session-example.js';
         openConsole: '打开网页控制台',
         switchAccount: '登录 / 切换账号',
         bannerTitle: 'Claude Code、Codex 与 WorkBuddy',
-        bannerSub: '一键以 0600 权限安全写入原生配置文件，退出桌面端后终端依然独立直连。',
+        bannerSub: '将专属设备密钥安全直写原生配置文件，退出桌面端后终端依然直连。',
         enableAll: '一键接通全部工具',
         enabledAll: '全部已接通',
         connected: '已接通',
         ready: '待接通',
         cfgBtn: '查看写入配置',
-        claudeSub: '原生 /v1/messages · 粘性会话缓存已开启',
-        codexSub: '原生 /v1/responses · CLI 与桌面端共用（写入后重启一次生效）',
-        wbSub: 'OpenAI 兼容 / Chat Completions · 腾讯 WorkBuddy 本地模型配置',
+        claudeSub: '原生协议直连 · 粘性缓存已开启',
+        codexSub: 'CLI 与桌面端共用配置',
+        wbSub: '本地配置 · 直接使用原生工具',
         proTitle: '多供应商路由与本地快照',
         proSub: '自由切换 OneBridge 直连或自备 Key，切换前自动归档本地配置快照。',
         proSwitch: '热切换当前主线路',
@@ -42,7 +43,7 @@ import exampleReceipt from './session-example.js';
         billingSub: '新账号自动赠体验金 · 人民币面值直充永不过期',
         topupBtn: '微信 / 支付宝扫码充值',
         devicesTitle: '本机设备绑定与密钥轮换',
-        devicesSub: '轮换后自动以 0600 权限重写本地配置并作废旧密钥，不影响其他电脑',
+        devicesSub: '轮换会更新本地配置并作废旧密钥，不影响其他电脑',
         rotateBtn: '一键轮换本机 Key',
         mcpTitle: 'MCP 服务与提示词模板',
         mcpSub: '专业模式下统一管理本机 MCP 工具并同步到 Claude Code、Codex 与 WorkBuddy'
@@ -52,6 +53,7 @@ import exampleReceipt from './session-example.js';
         pro: 'Pro Mode',
         avail: 'Avail',
         frozen: 'On hold',
+        savings: 'Cache savings this month',
         navTools: 'My CLI Tools',
         navProviders: 'Providers',
         navMcp: 'MCP & Prompts',
@@ -61,15 +63,15 @@ import exampleReceipt from './session-example.js';
         openConsole: 'Open Web Console',
         switchAccount: 'Sign In / Account',
         bannerTitle: 'Claude Code, Codex & WorkBuddy',
-        bannerSub: 'Write 0600 native configs in 1 click. Terminal stays connected after quitting.',
+        bannerSub: 'Save your device key securely in each tool’s settings. Your terminal stays connected after you quit.',
         enableAll: 'Enable All Tools',
         enabledAll: 'All Connected',
         connected: 'Connected',
         ready: 'Ready',
         cfgBtn: 'Inspect Config',
-        claudeSub: 'Native /v1/messages · Sticky cache ON',
-        codexSub: 'Native /v1/responses · CLI & Desktop shared (restart Codex to apply)',
-        wbSub: 'OpenAI-compatible / Chat Completions · WorkBuddy local models',
+        claudeSub: 'Automatic conversation caching',
+        codexSub: 'Shared by CLI and Desktop.',
+        wbSub: 'Add a custom model in your local settings',
         proTitle: 'Multi-Provider Routing & Snapshots',
         proSub: 'Switch between OneBridge Direct and BYOK providers with automatic snapshots.',
         proSwitch: 'Switch Active Route',
@@ -79,7 +81,7 @@ import exampleReceipt from './session-example.js';
         billingSub: 'New accounts receive trial credit · Top-up credits never expire',
         topupBtn: 'WeChat / Alipay QR Top-Up',
         devicesTitle: 'Machine Binding & Key Rotation',
-        devicesSub: 'Rotating updates 0600 local configs and revokes the old key automatically',
+        devicesSub: 'Rotation updates local settings and revokes the old key.',
         rotateBtn: 'Rotate Machine Key',
         mcpTitle: 'MCP Servers & Prompts',
         mcpSub: 'Manage local MCP servers in Pro Mode across Claude Code, Codex & WorkBuddy'
@@ -95,6 +97,57 @@ import exampleReceipt from './session-example.js';
     }
     const state = {lang:'zh',mode:'simple',tab:'tools',snapshot:{local:{},routes:[],bindings:[],recent:[],providers:[],extensions:[]}};
     let port;
+    const choices=new Map();
+    function candidates(tool) {
+      return (state.catalog?.items||[]).filter(m=>m.tools.includes(tool));
+    }
+    function selected(tool) {
+      const rows=candidates(tool);
+      return rows.find(m=>m.model_id===choices.get(tool)) || rows[0];
+    }
+    function catalogView() {
+      const zh=state.lang==='zh',rows=state.catalog?.items||[];
+      const intro=rows.length ? (zh?'模型与单价 · ¥ / 百万 Token':'Models · ¥ / 1M tokens') :
+        state.catalog ? (zh?'精选模型接入中':'Selected models coming soon') :
+        state.catalog===null ? (zh?'价目暂时无法加载':'Prices unavailable') : (zh?'正在加载价目…':'Loading prices…');
+      return `<section class="public-models">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h3 class="font-bold text-sm text-charcoal-950">${intro}</h3>
+          <div class="flex gap-3">
+          ${!rows.length?`<button type="button" id="d-catalog-chat">${zh?'在线咨询':'Live chat'}</button>`:''}
+          <button id="d-refresh-models" type="button">${zh?'刷新价目':'Refresh prices'}</button>
+          </div>
+        </div>
+        ${rows.length?`<div class="public-rate-list">${rows.map(row=>`<div data-model-id="${text(row.model_id)}">
+          <div><strong>${text(row.display_name)}</strong><small>${row.tools.map(tool=>text(toolNames[tool])).join(' · ')}</small></div>
+          <div class="public-rates">${(zh?['输入','缓存读取','输出']:['Input','Cache read','Output']).map((name,i)=>`<span><small>${name}</small>¥${text([row.input_price_cny,row.cache_read_price_cny,row.output_price_cny][i])}</span>`).join('')}</div>
+          </div>`).join('')}</div>`:''}
+      </section>`;
+    }
+    function picker(tool) {
+      if(preview)return '';
+      const rows=candidates(tool);
+      const zh=state.lang==='zh';
+      if(!rows.length)return `<span class="text-xs text-charcoal-500">${zh?'暂无可选模型':'No models yet'}</span>`;
+      return `<div class="model-pills" role="group" aria-label="${text(toolNames[tool])}">
+        ${rows.map(m=>`<button type="button" data-tool-model="${tool}" data-choice="${text(m.model_id)}" aria-pressed="${m===selected(tool)}">${text(m.display_name)}</button>`).join('')}
+        </div>`;
+    }
+    function acceptCatalog(data){
+      state.catalog=data;
+      for(const tool of choices.keys())if(!candidates(tool).some(m=>m.model_id===choices.get(tool)))choices.delete(tool);
+      closeModal();
+    }
+    function previewReceipt(model){
+      if(!model)return [];
+      const counts=[sample.input_tokens-sample.cache_read_tokens,sample.cache_read_tokens,sample.output_tokens];
+      const components=[model.input_price_cny,model.cache_read_price_cny,model.output_price_cny].map((price,i)=>{
+        const [whole,part='']=price.split('.');
+        return BigInt(counts[i])*BigInt(whole+part.padEnd(2,'0'));
+      });
+      return [{...sample,tool:model.tools[0],model:model.display_name,
+        component_units:components.map(String),charged_units:String(components.reduce((a,b)=>a+b,0n))}];
+    }
     const params = new URLSearchParams(location.search);
     const preview = params.has('preview');
     if (preview) {
@@ -102,12 +155,12 @@ import exampleReceipt from './session-example.js';
       state.lang = params.get('lang') === 'en' ? 'en' : 'zh';
       state.tab = params.get('preview') === 'billing' ? 'billing' : 'tools';
       state.snapshot.available = '12840000000';
-      state.snapshot.held = '0';
-      state.snapshot.recent = [exampleReceipt];
-      state.receiptSource = exampleReceipt.source;
+      state.snapshot.savings = '2410000000';
       document.addEventListener('onebridge-preview-view', ({detail}) => {
         if (!detail || !['tools','billing'].includes(detail.tab) || !['zh','en'].includes(detail.lang)) return;
-        if (state.tab === detail.tab && state.lang === detail.lang) return;
+        if (state.tab === detail.tab && state.lang === detail.lang && state.previewModel===detail.model) return;
+        state.previewModel=detail.model;
+        state.snapshot.recent=previewReceipt(detail.model);
         state.tab = detail.tab;
         state.lang = detail.lang;
         render();
@@ -115,9 +168,11 @@ import exampleReceipt from './session-example.js';
       state.snapshot.local = Object.fromEntries(Object.keys(toolNames).map(tool => [tool, {managed:true}]));
     }
 
-    function exactCharge(units) {
+    function requestCharge(units) {
       if (!/^\d+$/.test(units ?? '')) return '—';
       const amount = BigInt(units);
+      // Only the website example rounds charges to four decimal places.
+      if (preview) return money((amount + 5000n) / 10000n * 10000n);
       return '¥' + (amount / 100000000n) + '.' + (amount % 100000000n).toString().padStart(8, '0');
     }
 
@@ -128,8 +183,8 @@ import exampleReceipt from './session-example.js';
         [zh ? '输出 Token' : 'Output tokens', r.output_tokens]];
       const breakdown = r.component_units ? '<dl class="border-t border-cream-200 pt-3 space-y-1">' +
         [(zh?'未缓存输入':'Uncached input')+' · '+(r.input_tokens-r.cache_read_tokens), (zh?'缓存读取':'Cache reads')+' · '+r.cache_read_tokens,
-         (zh?'输出':'Output')+' · '+r.output_tokens].map((label,i) => '<div class="flex justify-between gap-2"><dt>'+label+'</dt><dd class="font-mono">'+exactCharge(r.component_units[i])+'</dd></div>').join('')+'</dl>' : '';
-      return `<article data-request class="claude-card rounded-xl px-4 py-3.5 space-y-3 text-xs"><div class="flex flex-wrap justify-between gap-2"><span class="font-semibold">${text(toolNames[r.tool])} · ${text(r.model)}</span><strong class="font-mono tabular-nums">${exactCharge(r.charged_units)}</strong></div><dl class="grid grid-cols-3 gap-2">${fields.map(([label,count]) => `<div><dt class="text-charcoal-500">${label}</dt><dd class="font-mono tabular-nums">${text(count)}</dd></div>`).join('')}</dl>${breakdown}</article>`;
+         (zh?'输出':'Output')+' · '+r.output_tokens].map((label,i) => '<div class="flex justify-between gap-2"><dt>'+label+'</dt><dd class="font-mono">'+requestCharge(r.component_units[i])+'</dd></div>').join('')+'</dl>' : '';
+      return `<article data-request class="claude-card rounded-xl px-4 py-3.5 space-y-3 text-xs"><div class="flex flex-wrap justify-between gap-2"><span class="font-semibold">${text(toolNames[r.tool])} · ${text(r.model)}</span><strong class="font-mono tabular-nums">${requestCharge(r.charged_units)}</strong></div><dl class="grid grid-cols-3 gap-2">${fields.map(([label,count]) => `<div><dt class="text-charcoal-500">${label}</dt><dd class="font-mono tabular-nums">${text(count)}</dd></div>`).join('')}</dl>${breakdown}</article>`;
     }
 
     function action(name, fields={}) {
@@ -150,6 +205,24 @@ import exampleReceipt from './session-example.js';
       el.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-clay-500 shrink-0"></span><span>${text(msg)}</span>`;
       container.appendChild(el);
       setTimeout(() => { el.style.opacity = '0'; el.style.transition = 'opacity .25s ease'; setTimeout(() => el.remove(), 260); }, 2600);
+    }
+
+    function toolHeader(tool, description) {
+      const d = I18N[state.lang], connected = isManaged(tool);
+      const badge = `<span class="shrink-0 whitespace-nowrap rounded-full text-[11px] font-semibold ${preview ? 'px-2 py-0.5' : 'px-2.5 py-1'} ${connected ? 'bg-teal-50 text-tealcta-700 border border-teal-200/70' : 'bg-cream-100 text-charcoal-500'}">${connected ? d.connected : d.ready}</span>`;
+      const subtitle = `<p class="text-xs text-charcoal-500 mt-1">${description}</p>`;
+      if (!preview) return `<div class="flex flex-col-reverse items-start justify-end gap-2">
+        <div><h3 class="font-heading font-bold text-base text-charcoal-950">${toolNames[tool]}</h3>${subtitle}</div>
+        ${badge}
+      </div>`;
+      const title = tool === 'codex_cli' ? `Codex <span class="sr-only ${state.lang === 'zh' ? 'lg:not-sr-only' : ''} text-[11px] font-medium text-charcoal-500">(CLI / Desktop)</span>` : toolNames[tool];
+      return `<div>
+        <div class="flex items-center justify-between gap-1">
+          <h3 class="font-heading font-bold text-sm text-charcoal-950">${title}</h3>
+          ${badge}
+        </div>
+        ${subtitle}
+      </div>`;
     }
 
     function render() {
@@ -183,35 +256,27 @@ import exampleReceipt from './session-example.js';
               </div>
               <button id="d-enable-all" type="button" class="shrink-0 px-5 py-2.5 rounded-xl btn-primary text-xs font-semibold">${Object.keys(toolNames).every(isManaged) ? d.enabledAll : d.enableAll}</button>
             </div>
-            <div class="grid grid-cols-2 gap-2 sm:gap-4">
-              <article class="claude-card lift-card min-w-0 rounded-2xl p-3 sm:p-5 flex flex-col justify-between gap-4">
-                <div class="flex flex-wrap lg:flex-nowrap items-start justify-between gap-2">
-                  <div><h3 class="font-heading font-bold text-base text-charcoal-950">Claude Code</h3><p class="text-xs text-charcoal-500 mt-1">${d.claudeSub}</p></div>
-                  <span class="shrink-0 whitespace-nowrap px-2.5 py-1 rounded-full text-[11px] font-semibold ${isManaged('claude_code') ? 'bg-teal-50 text-tealcta-700 border border-teal-200/70' : 'bg-cream-100 text-charcoal-500'}">${isManaged('claude_code') ? d.connected : d.ready}</span>
-                </div>
-                <div data-config-path class="claude-well mt-auto rounded-xl px-3 py-2 min-w-0 font-mono text-[11px] text-charcoal-700 grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_auto] items-center gap-2"><span class="min-w-0 overflow-x-auto whitespace-nowrap">~/.claude/settings.json</span><span class="shrink-0 text-[10px] text-charcoal-400">0600</span></div>
+            ${preview?'':catalogView()}
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-2 sm:gap-4">
+              <article class="claude-card lift-card min-w-0 rounded-2xl p-3 ${preview ? 'lg:p-4' : 'sm:p-5'} flex flex-col justify-between gap-4 md:grid md:grid-rows-subgrid md:row-span-3 md:justify-stretch">
+                <div>${toolHeader('claude_code', d.claudeSub)}${picker('claude_code')}</div>
+                <div data-config-path class="claude-well rounded-xl px-2 py-2 min-w-0 font-mono text-[11px] text-charcoal-700 whitespace-nowrap overflow-x-auto">~/.claude/settings.json</div>
                 <div class="flex items-center justify-between pt-2 border-t border-cream-100">
                   <button id="d-cfg-claude" type="button" class="text-xs font-medium text-charcoal-500 hover:text-charcoal-950">${d.cfgBtn}</button>
                   <span class="text-[11px] font-medium text-charcoal-400">${state.lang === 'zh' ? '直连原生配置' : 'Native Config'}</span>
                 </div>
               </article>
-              <article class="claude-card lift-card min-w-0 rounded-2xl p-3 sm:p-5 flex flex-col justify-between gap-4">
-                <div class="flex flex-wrap lg:flex-nowrap items-start justify-between gap-2">
-                  <div><h3 class="font-heading font-bold text-base text-charcoal-950">Codex (CLI / Desktop)</h3><p class="text-xs text-charcoal-500 mt-1">${d.codexSub}</p></div>
-                  <span class="shrink-0 whitespace-nowrap px-2.5 py-1 rounded-full text-[11px] font-semibold ${isManaged('codex_cli') ? 'bg-teal-50 text-tealcta-700 border border-teal-200/70' : 'bg-cream-100 text-charcoal-500'}">${isManaged('codex_cli') ? d.connected : d.ready}</span>
-                </div>
-                <div data-config-path class="claude-well mt-auto rounded-xl px-3 py-2 min-w-0 font-mono text-[11px] text-charcoal-700 grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_auto] items-center gap-2"><span class="min-w-0 overflow-x-auto whitespace-nowrap">~/.codex/config.toml</span><span class="shrink-0 text-[10px] text-charcoal-400">0600</span></div>
+              <article class="claude-card lift-card min-w-0 rounded-2xl p-3 ${preview ? 'lg:p-4' : 'sm:p-5'} flex flex-col justify-between gap-4 md:grid md:grid-rows-subgrid md:row-span-3 md:justify-stretch">
+                <div>${toolHeader('codex_cli', d.codexSub)}${picker('codex_cli')}</div>
+                <div data-config-path class="claude-well rounded-xl px-2 py-2 min-w-0 font-mono text-[11px] text-charcoal-700 whitespace-nowrap overflow-x-auto">~/.codex/config.toml</div>
                 <div class="flex items-center justify-between pt-2 border-t border-cream-100">
                   <button id="d-cfg-codex" type="button" class="text-xs font-medium text-charcoal-500 hover:text-charcoal-950">${d.cfgBtn}</button>
                   <span class="text-[11px] font-medium text-charcoal-400">${state.lang === 'zh' ? '直连原生配置' : 'Native Config'}</span>
                 </div>
               </article>
-              <article class="claude-card lift-card min-w-0 rounded-2xl p-3 sm:p-5 flex flex-col justify-between gap-4">
-                <div class="flex flex-wrap lg:flex-nowrap items-start justify-between gap-2">
-                  <div><h3 class="font-heading font-bold text-base text-charcoal-950">WorkBuddy</h3><p class="text-xs text-charcoal-500 mt-1">${d.wbSub}</p></div>
-                  <span class="shrink-0 whitespace-nowrap px-2.5 py-1 rounded-full text-[11px] font-semibold ${isManaged('workbuddy') ? 'bg-teal-50 text-tealcta-700 border border-teal-200/70' : 'bg-cream-100 text-charcoal-500'}">${isManaged('workbuddy') ? d.connected : d.ready}</span>
-                </div>
-                <div data-config-path class="claude-well mt-auto rounded-xl px-3 py-2 min-w-0 font-mono text-[11px] text-charcoal-700 grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_auto] items-center gap-2"><span class="min-w-0 overflow-x-auto whitespace-nowrap">~/.workbuddy/models.json</span><span class="shrink-0 text-[10px] text-charcoal-400">0600</span></div>
+              <article class="claude-card lift-card min-w-0 rounded-2xl p-3 ${preview ? 'lg:p-4' : 'sm:p-5'} flex flex-col justify-between gap-4 md:grid md:grid-rows-subgrid md:row-span-3 md:justify-stretch">
+                <div>${toolHeader('workbuddy', d.wbSub)}${picker('workbuddy')}</div>
+                <div data-config-path class="claude-well rounded-xl px-2 py-2 min-w-0 font-mono text-[11px] text-charcoal-700 whitespace-nowrap overflow-x-auto">~/.workbuddy/models.json</div>
                 <div class="flex items-center justify-between pt-2 border-t border-cream-100">
                   <button id="d-cfg-wb" type="button" class="text-xs font-medium text-charcoal-500 hover:text-charcoal-950">${d.cfgBtn}</button>
                   <span class="text-[11px] font-medium text-charcoal-400">${state.lang === 'zh' ? '直连原生配置' : 'Native Config'}</span>
@@ -250,11 +315,12 @@ import exampleReceipt from './session-example.js';
             </div>
             <div class="grid grid-cols-2 gap-4">
               <div class="claude-well rounded-2xl p-5"><div class="text-xs text-charcoal-500">${d.avail}</div><div class="text-2xl font-extrabold font-mono text-charcoal-950 mt-1 tabular-nums">${money(state.snapshot.available)}</div></div>
-              <div class="claude-well rounded-2xl p-5"><div class="text-xs text-charcoal-500">${d.frozen}</div><div class="text-2xl font-extrabold font-mono text-charcoal-950 mt-1 tabular-nums">${money(state.snapshot.held)}</div></div>
+              <div class="claude-well rounded-2xl p-5"><div class="text-xs text-charcoal-500">${preview ? d.savings : d.frozen}</div><div class="text-2xl font-extrabold font-mono text-charcoal-950 mt-1 tabular-nums">${money(preview ? state.snapshot.savings : state.snapshot.held)}</div></div>
             </div>
+            ${preview?'':catalogView()}
             <div class="space-y-2.5">
-              ${preview ? '<p class="text-xs text-charcoal-500">'+(state.receiptSource === 'settled' ? (state.lang==='zh'?'已结算开发会话 · 人民币元':'Settled development session · CNY') : state.receiptSource === 'illustration' ? (state.lang==='zh'?'代码审查 · 人民币元':'Code review · CNY') : (state.lang==='zh'?'暂无用量明细':'Usage details unavailable'))+'</p>' : ''}
-              ${state.snapshot.recent.map(requestRow).join('')}
+              ${preview && state.snapshot.recent.length ? '<p class="text-xs text-charcoal-500">'+(state.lang==='zh'?'代码审查 · 人民币元':'Code review · CNY')+'</p>' : ''}
+              ${preview && !state.snapshot.recent.length ? '<div class="claude-well rounded-xl p-5 text-sm">'+(state.lang==='zh'?'精选模型接入中':'Selected models coming soon')+'</div>' : state.snapshot.recent.map(requestRow).join('')}
             </div>
           </div>`;
       } else if (state.tab === 'devices') {
@@ -294,7 +360,7 @@ import exampleReceipt from './session-example.js';
                 ${languages.map(l => `<button data-set-lang="${l.code}" type="button" class="no-scale w-full text-left px-3 py-2 rounded-xl text-xs flex items-center justify-between ${state.lang===l.code?'bg-cream-100 font-semibold text-charcoal-950':'text-charcoal-600 hover:bg-cream-50'}"><span>${l.label}</span>${state.lang===l.code?'<span class="w-1.5 h-1.5 rounded-full bg-tealcta-600"></span>':''}</button>`).join('')}
               </div>
             </div>
-            <button id="d-topup-pill" type="button" class="px-3 py-1 rounded-full bg-white text-charcoal-700 border border-cream-200 text-xs font-mono font-semibold tabular-nums">${d.avail} ${money(state.snapshot.available)} · ${d.frozen} ${money(state.snapshot.held)}</button>
+            ${preview ? '' : `<button id="d-topup-pill" type="button" class="px-3 py-1 rounded-full bg-white text-charcoal-700 border border-cream-200 text-xs font-mono font-semibold tabular-nums">${d.avail} ${money(state.snapshot.available)} · ${d.frozen} ${money(state.snapshot.held)}</button>`}
           </div>
         </div>
 
@@ -303,11 +369,29 @@ import exampleReceipt from './session-example.js';
           <aside class="md:col-span-3 border-b md:border-b-0 md:border-r border-cream-200/80 p-4 flex flex-col justify-between gap-4 bg-cream-50/75">
             <nav class="space-y-1.5">
               ${nav.map(item => `
-                <button data-tab="${item.id}" type="button" class="no-scale w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-[13.5px] font-semibold transition ${state.tab === item.id ? 'bg-cream-200/75 text-charcoal-950' : 'text-charcoal-500 hover:bg-cream-100 hover:text-charcoal-950'}">
+                <button data-tab="${item.id}" aria-pressed="${state.tab === item.id}" type="button" class="no-scale w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-[13.5px] font-semibold transition ${state.tab === item.id ? 'bg-cream-200/75 text-charcoal-950' : 'text-charcoal-500 hover:bg-cream-100 hover:text-charcoal-950'}">
                   <i data-lucide="${item.icon}" class="w-4 h-4 ${state.tab === item.id ? 'text-tealcta-600' : ''}"></i><span>${item.label}</span>
                 </button>
               `).join('')}
             </nav>
+            ${preview ? `
+              <div data-preview-summary class="hidden md:block mt-auto space-y-3 pt-4 border-t border-cream-200">
+                <div class="claude-well rounded-2xl p-3 space-y-1">
+                  <div class="flex flex-wrap justify-between gap-1 text-xs text-charcoal-500">
+                    <span>${state.lang==='zh'?'可用余额':'Available balance'}</span>
+                    <span class="text-[11px]">${state.lang==='zh'?'示例':'Example'}</span>
+                  </div>
+                  <div class="font-mono text-xl font-bold tabular-nums text-charcoal-950">${money(state.snapshot.available)}</div>
+                  <div class="flex items-center gap-1.5 text-xs text-charcoal-700">
+                    <span class="h-2 w-2 shrink-0 rounded-full bg-tealcta-500"></span>
+                    ${state.lang==='zh'?'网关直连正常':'Gateway connected'}
+                  </div>
+                </div>
+                <div class="flex items-center justify-center gap-2 text-xs text-charcoal-500">
+                  <span class="font-semibold text-charcoal-950">${d.simple}</span>
+                  <span class="text-charcoal-400">/</span><span>${d.pro}</span>
+                </div>
+              </div>` : ''}
             <div class="window-account space-y-2.5 pt-4 border-t border-cream-200">
               <div class="flex items-center gap-1.5 text-[11px] text-charcoal-500 px-1"><i data-lucide="shield-check" class="w-3.5 h-3.5 text-tealcta-600 shrink-0"></i><span>${d.vaultBadge}</span></div>
               <button id="d-open-web" type="button" class="w-full py-2 px-3 rounded-xl btn-outline text-xs font-semibold flex items-center justify-center gap-1.5"><i data-lucide="external-link" class="w-3.5 h-3.5"></i>${d.openConsole}</button>
@@ -326,18 +410,25 @@ import exampleReceipt from './session-example.js';
       win.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{
         if (state.tab === b.dataset.tab) return;
         state.tab=b.dataset.tab;
-        if (preview && parent !== window) parent.postMessage({type:'onebridge-preview-tab',tab:state.tab},location.origin);
         render();
       });
+      on('d-refresh-models',()=>action('refreshModels'));
+      on('d-catalog-chat',()=>action('support'));
+      on('d-enable-all',()=>action('connect',{models:Object.fromEntries(Object.keys(toolNames).map(t=>[t,selected(t)?.model_id]))}));
+      const connect=win.querySelector('#d-enable-all');
+      if(connect&&!preview)connect.disabled=!state.catalog?.items.length;
+      for(const b of win.querySelectorAll('[data-tool-model]'))b.onclick=()=>{
+        choices.set(b.dataset.toolModel,b.dataset.choice);
+        for(const item of b.parentElement.querySelectorAll('button'))item.setAttribute('aria-pressed',String(item===b));
+      };
       win.querySelectorAll('[data-manage-device]').forEach(b=>b.onclick=()=>action('devices'));
-      for (const [id,name] of Object.entries({'d-enable-all':'connect','d-open-auth':'auth','d-open-web':'web','d-topup-pill':'billing','d-btn-topup':'billing','d-pro-sw':'providers','d-extensions':'extensions','d-manage-devices':'devices'})) on(id,()=>action(name));
+      for (const [id,name] of Object.entries({'d-open-auth':'auth','d-open-web':'web','d-topup-pill':'billing','d-btn-topup':'billing','d-pro-sw':'providers','d-extensions':'extensions','d-manage-devices':'devices'})) on(id,()=>action(name));
       for(const [id,tool] of Object.entries({'d-cfg-claude':'claude_code','d-cfg-codex':'codex_cli','d-cfg-wb':'workbuddy'})) on(id,()=>config(tool));
       document.documentElement.lang=state.lang==='zh'?'zh-CN':'en';
       reportSize();
     }
     function config(tool) {
-      const route=state.snapshot.routes.find(r=>r.tool===tool);
-      const model=route?.model || (state.lang==='zh'?'待选模型':'Selected model');
+      const model=(preview?state.previewModel:selected(tool))?.model_id || (state.lang==='zh'?'待选模型':'Selected model');
       const origin=state.snapshot.origin || 'https://api.onebridge.site';
       const mask='••••••••';
       const examples={
@@ -347,7 +438,7 @@ import exampleReceipt from './session-example.js';
       };
       const file={claude_code:'~/.claude/settings.json',codex_cli:'~/.codex/config.toml',workbuddy:'~/.workbuddy/models.json'}[tool];
       const box=document.getElementById('modal-box');
-      box.innerHTML=`<div class="px-6 py-5 border-b border-cream-200 flex items-center justify-between"><div class="font-heading text-base font-bold text-charcoal-950">${file}</div><button id="m-close" class="p-1.5 rounded-lg text-charcoal-400 hover:bg-cream-100" aria-label="Close"><i data-lucide="x" class="w-4 h-4"></i></button></div><div class="p-6"><pre class="p-4 rounded-2xl bg-charcoal-950 text-cream-50 font-mono text-xs overflow-x-auto leading-relaxed"></pre></div>`;
+      box.innerHTML=`<div class="px-6 py-5 border-b border-cream-200 flex items-center justify-between"><div class="font-heading text-base font-bold text-charcoal-950">${file}</div><button id="m-close" class="p-1.5 rounded-lg text-charcoal-400 hover:bg-cream-100" aria-label="Close"><i data-lucide="x" class="w-4 h-4"></i></button></div><div class="p-6"><pre class="dark-code p-4 rounded-2xl bg-charcoal-950 text-cream-50 font-mono text-xs overflow-x-auto leading-relaxed"></pre></div>`;
       box.querySelector('pre').textContent=examples[tool];document.getElementById('m-close').onclick=closeModal;document.getElementById('modal-overlay').classList.remove('hidden');window.lucide?.createIcons();
     }
     function closeModal(){document.getElementById('modal-overlay').classList.add('hidden');}
@@ -361,6 +452,7 @@ import exampleReceipt from './session-example.js';
       port?.close();port=e.ports[0];
       port.onmessage=({data})=>{
         if(data.snapshot && !preview) state.snapshot=data.snapshot;
+        if(Object.hasOwn(data,'catalog'))acceptCatalog(data.catalog);
         if(languages.some(l=>l.code===data.lang))state.lang=data.lang;
         if(['simple','pro'].includes(data.mode))state.mode=data.mode;
         if(data.notice)showToast(data.notice);

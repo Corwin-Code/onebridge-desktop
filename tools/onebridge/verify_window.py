@@ -7,7 +7,7 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 def manifest(root):
-    return {p.relative_to(root).as_posix(): digest(p) for p in root.rglob('*') if p.is_file()}
+    return {p.relative_to(root).as_posix(): digest(p) for p in root.rglob('*') if p.is_file() and p.name != ".DS_Store"}
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)

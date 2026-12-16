@@ -10,7 +10,7 @@
     },
     {
       "type": "new",
-      "zh": "新增「本地」分组：Ollama、LM Studio、llama.cpp、vLLM",
+      "zh": "「本地」分类新增 Ollama、LM Studio、llama.cpp、vLLM",
       "zh-TW": "新增「本機」分組：Ollama、LM Studio、llama.cpp、vLLM",
       "en": "New Local group for Ollama, LM Studio, llama.cpp and vLLM running on your computer",
       "ja": "新しい「ローカル」グループ：Ollama、LM Studio、llama.cpp、vLLM"

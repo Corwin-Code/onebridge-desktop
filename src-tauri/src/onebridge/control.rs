@@ -1,3 +1,4 @@
+mod catalog;
 pub(crate) mod login;
 use super::{
     managed::{self, Tool},
@@ -17,6 +18,12 @@ static CHALLENGE: Mutex<Option<String>> = Mutex::const_new(None);
 #[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
 pub(crate) enum Action {
     Local,
+    Catalog {
+        etag: Option<String>,
+    },
+    WatchCatalog {
+        version: u64,
+    },
     AuthMethods,
     AuthResult,
     EmailSend {
@@ -292,8 +299,15 @@ pub(crate) async fn onebridge_action(
     app: tauri::AppHandle,
     request: Action,
 ) -> Result<Value, String> {
-    let _guard = SERIAL.lock().await;
+    // Public reads and the notification stream must never block login or
+    // native configuration work. Neither request uses the credential vault.
+    let _guard = match &request {
+        Action::Catalog { .. } | Action::WatchCatalog { .. } => None,
+        _ => Some(SERIAL.lock().await),
+    };
     match request {
+        Action::Catalog { etag } => catalog::read(&Api::new()?, etag.as_deref()).await,
+        Action::WatchCatalog { version } => catalog::watch(&Api::new()?, version).await,
         Action::AuthMethods => login::methods().await,
         Action::AuthResult => login::result().await,
         Action::OauthStart {
@@ -513,7 +527,7 @@ pub(crate) async fn onebridge_action(
                 || profile["credit_scale"] != 8
                 || !allowed
             {
-                return Err("此模型线路尚未开放".into());
+                return Err("此模型已不可用，请重新选择".into());
             }
             let (record, operation) = bind_op(&folder, tool, &expected)?;
             let mut body = json!({

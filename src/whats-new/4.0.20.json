@@ -10,7 +10,7 @@
     },
     {
       "type": "improve",
-      "zh": "「应用」页按已安装和未安装分组，可拖动排序，侧栏跟随",
+      "zh": "「应用」页按安装状态分类，可拖动排序，侧栏跟随",
       "zh-TW": "「應用」頁按已安裝和未安裝分組，可拖動排序，側欄跟隨",
       "en": "The Apps page groups installed and missing apps; drag to reorder the sidebar",
       "ja": "「アプリ」ページをインストール済みと未インストールに分け、ドラッグで並べ替え"

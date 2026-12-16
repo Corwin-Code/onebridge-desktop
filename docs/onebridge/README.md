@@ -6,7 +6,7 @@
 
 ## 服务端契约
 
-基础控制面使用 draft.2，桌面认证使用 draft.3，三工具通过 `OneBridge-Contract: 0.1.0-draft.4` 协商。三个 OpenAPI 3.1.1 快照的提交、路径和摘要由契约锁固定。WorkBuddy 向其原生 Chat Completions 入口发送请求，再由网关转换为 Responses。[契约锁](../../contracts/onebridge/lock.json) · [服务端交接与协议测试](https://github.com/Corwin-Code/onebridge-server/blob/main/docs/onebridge/README.md)
+基础控制面使用 draft.2，桌面认证使用 draft.3，三工具通过 `OneBridge-Contract: 0.1.0-draft.4` 协商。公开目录使用 model_catalog 1.1.0。四个 OpenAPI 3.1.1 快照的提交、路径和摘要由契约锁固定。WorkBuddy 向其原生 Chat Completions 入口发送请求，再由网关转换为 Responses。[契约锁](../../contracts/onebridge/lock.json) · [服务端交接与协议测试](https://github.com/Corwin-Code/onebridge-server/blob/main/docs/onebridge/README.md)
 
 ## 改动入口与 PR 4 验收
 
@@ -63,3 +63,7 @@ gh pr checks "$sync_branch" --repo Corwin-Code/onebridge-desktop --required --wa
 ## 桌面施工原型与新增交互
 
 登录、顶栏外观、三工具接入及原型摘要见 [PR 4 增量实施计划](pr4-implementation.md)。窗口使用实际控制面响应。
+
+桌面端由 Rust 匿名读取 `GET /api/v1/public/models`。窗口与工具选择器共用内存中的人民币价目和 ETag。启动、手动刷新、每 10 分钟定时刷新和重新激活（距离上次拉取至少 5 分钟）均使用条件请求。`/api/v1/public/models/events` 通知目录版本变化时立即重读。下架时清除无效选择，目录为空时保留咨询入口。
+
+使用 `python3 tools/onebridge/verify_contract.py --pinned-commit <服务端仓库>` 校验已提交的协议，再用该提交的 `deploy/onebridge-site/build-window.mjs` 生成临时窗口目录，通过 `python3 tools/onebridge/verify_window.py <服务端仓库> <生成目录>` 逐文件比对。

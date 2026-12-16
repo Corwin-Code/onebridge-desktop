@@ -1,4 +1,5 @@
 import i18n from "@/i18n";
+import { refreshModels, usePublicCatalog } from "@/lib/onebridgeCatalog";
 import { useTranslation } from "react-i18next";
 import { useCallback, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
@@ -20,16 +21,6 @@ interface Local {
 }
 interface Profile {
   capabilities: string[];
-  routes: {
-    tool: Tool;
-    model: string;
-    tariff_version: string;
-    trial_available: boolean;
-    retail_token_bands?: {
-      input_units_per_million: string;
-      output_units_per_million: string;
-    }[];
-  }[];
   topup_products: {
     product_id: string;
     amount_cny_fen: string;
@@ -195,16 +186,27 @@ export function Simple({ onPro }: { onPro: () => void }) {
   const [toolResults, setToolResults] = useState<Partial<Record<Tool, string>>>(
     {},
   );
-  const selectedModel = (tool: Tool) =>
-    models[tool] ?? profile?.routes.find((r) => r.tool === tool)?.model;
+  const catalog = usePublicCatalog();
+  const forTool = (tool: Tool) =>
+    catalog?.items.filter((m) => m.tools.includes(tool)) ?? [];
+  const selectedModel = (tool: Tool) => {
+    const items = forTool(tool);
+    return (items.find((m) => m.model_id === models[tool]) ?? items[0])
+      ?.model_id;
+  };
   async function connect(tool: Tool, allowRotation: boolean) {
     const model = selectedModel(tool);
     if (!model || local?.[tool]?.managed) return;
-    await request("takeover", {
-      tool,
-      model,
-      expected: allowRotation ? (rotate[tool] ?? null) : null,
-    });
+    try {
+      await request("takeover", {
+        tool,
+        model,
+        expected: allowRotation ? (rotate[tool] ?? null) : null,
+      });
+    } catch (e) {
+      void refreshModels();
+      throw e;
+    }
     setToolResults((previous) => ({
       ...previous,
       [tool]: i18n.t(
@@ -385,7 +387,7 @@ export function Simple({ onPro }: { onPro: () => void }) {
             </button>
           )}
           {tools.map((tool) => {
-            const routes = profile?.routes.filter((r) => r.tool === tool) ?? [];
+            const routes = forTool(tool);
             const model = selectedModel(tool);
             const installed = local?.[tool];
             return (
@@ -419,21 +421,25 @@ export function Simple({ onPro }: { onPro: () => void }) {
                   )}
                 </div>
                 {routes.length > 0 && (
-                  <select
-                    aria-label={
-                      label(tool) + " " + i18n.t("onebridge.model") + ""
-                    }
-                    value={model}
-                    onChange={(e) =>
-                      setModels({ ...models, [tool]: e.target.value })
-                    }
+                  <div
+                    className="flex flex-wrap gap-1.5"
+                    role="group"
+                    aria-label={label(tool) + " " + i18n.t("onebridge.model")}
                   >
                     {routes.map((r) => (
-                      <option key={`${r.tool}/${r.model}/${r.tariff_version}`}>
-                        {r.model}
-                      </option>
+                      <button
+                        type="button"
+                        key={r.model_id}
+                        aria-pressed={model === r.model_id}
+                        className="rounded-full border px-3 py-1 text-xs aria-pressed:border-teal-600 aria-pressed:bg-teal-50 aria-pressed:text-teal-700 focus-visible:ring-2 focus-visible:ring-teal-600"
+                        onClick={() =>
+                          setModels({ ...models, [tool]: r.model_id })
+                        }
+                      >
+                        {r.display_name}
+                      </button>
                     ))}
-                  </select>
+                  </div>
                 )}
                 {installed?.managed ? (
                   <button
@@ -568,24 +574,33 @@ export function Simple({ onPro }: { onPro: () => void }) {
             )}
           </section>
         )}
-        {profile && (
-          <details>
-            <summary>{i18n.t("onebridge.prices")}</summary>
-            {profile.routes.map((r) => (
-              <div key={`${r.tool}/${r.model}/${r.tariff_version}`}>
-                {r.model} · {r.tariff_version}
-                {r.retail_token_bands?.map((b, i) => (
-                  <p key={i}>
-                    {i18n.t("onebridge.millionInput")}{" "}
-                    {formatUnits(b.input_units_per_million)}
-                    {i18n.t("onebridge.priceOutput")}{" "}
-                    {formatUnits(b.output_units_per_million)}
-                  </p>
-                ))}
-              </div>
-            ))}
-          </details>
-        )}
+        <details>
+          <summary>{i18n.t("onebridge.prices")}</summary>
+          <button
+            type="button"
+            className={btn}
+            onClick={() => void refreshModels()}
+          >
+            {i18n.t("onebridge.refresh")}
+          </button>
+          {catalog?.items.length === 0 && (
+            <p>
+              {i18n.language.startsWith("en")
+                ? "Selected models coming soon"
+                : "精选模型接入中"}
+            </p>
+          )}
+          {catalog?.items.map((m) => (
+            <p key={m.model_id}>
+              {m.display_name} ·{" "}
+              {i18n.language.startsWith("en")
+                ? "Input / Cache read / Output · per 1M tokens"
+                : "输入 / 缓存读取 / 输出 · 每百万 Token"}{" "}
+              · ¥{m.input_price_cny} / ¥{m.cache_read_price_cny} / ¥
+              {m.output_price_cny}
+            </p>
+          ))}
+        </details>
         {summary && (
           <section>
             <h2 className="text-lg font-semibold">
