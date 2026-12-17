@@ -24,6 +24,8 @@ import { Providers, Extensions } from "./onebridge/Professional";
 import { Dialogs } from "./onebridge/Dialogs";
 import { isMac, keyText } from "./onebridge/Preferences";
 import { useCommands } from "./onebridge/Commands";
+import { GatewayAndInbox } from "./onebridge/Notifications";
+import { Avatar } from "./onebridge/Avatar";
 import "./OneBridgeWindow.css";
 import "./onebridge/Workspace.css";
 
@@ -84,9 +86,7 @@ function Profile({ d }: { d: Desktop }) {
         ref={trigger}
         onClick={() => toggle(!show)}
       >
-        <span className="ob-face" style={{ background: prefs.user.color }}>
-          {prefs.initials}
-        </span>
+        <Avatar prefs={prefs} />
         <span className="ob-name">
           <b>{prefs.name}</b>
           <span title={precise} data-tip={precise}>
@@ -127,32 +127,30 @@ function Profile({ d }: { d: Desktop }) {
 }
 
 function Models({ d }: { d: Desktop }) {
-  const [routes, show] = useState(false);
+  const { routes, showRoutes: show } = d;
   const { t } = d;
   return (
     <>
-      {d.pro && (
-        <div className="ob-tabs">
-          <button aria-pressed={!routes} onClick={() => show(false)}>
-            {t("官方实时价目", "Live prices")}
-          </button>
-          <button aria-pressed={routes} onClick={() => show(true)}>
-            {t("线路与自备 Key", "Routes & keys")}
-          </button>
-        </div>
-      )}
-      {d.pro && routes ? <Providers d={d} /> : <Prices d={d} />}
+      <div className="ob-tabs">
+        <button aria-pressed={!routes} onClick={() => show(false)}>
+          {t("官方实时价目", "Live prices")}
+        </button>
+        <button aria-pressed={routes} onClick={() => show(true)}>
+          {t("线路与自备 Key", "Routes & keys")}
+        </button>
+      </div>
+      {routes ? <Providers d={d} /> : <Prices d={d} />}
     </>
   );
 }
 export default function OneBridgeWindow() {
   const d = useDesktop();
-  const { t, page, pro, prefs } = d;
+  const { t, page, routes, prefs } = d;
   const main = useRef<HTMLElement>(null);
   useCommands(d);
   useEffect(() => {
     if (main.current) main.current.scrollTop = 0;
-  }, [page, pro]);
+  }, [page, routes]);
   function nav(
     id: Page,
     Icon: typeof Terminal,
@@ -189,18 +187,7 @@ export default function OneBridgeWindow() {
           <span>{t("搜索快捷指令", "Search commands")}</span>
           {prefs.shortcut !== "off" && <kbd>{keyText[prefs.shortcut]}</kbd>}
         </button>
-        <div
-          className="v-segments v-mode"
-          role="group"
-          aria-label={t("显示模式", "Mode")}
-        >
-          <button aria-pressed={!pro} onClick={() => d.setPro(false)}>
-            {t("简洁版", "Simple")}
-          </button>
-          <button aria-pressed={pro} onClick={() => d.setPro(true)}>
-            {t("专业版", "Pro")}
-          </button>
-        </div>
+        <GatewayAndInbox key={d.signed ? d.local?.email : "guest"} d={d} />
       </header>
       <div className="v-body">
         <aside>

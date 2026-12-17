@@ -1,14 +1,8 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { AvatarEditor } from "./Avatar";
 import { invoke } from "@tauri-apps/api/core";
 import * as Select from "@radix-ui/react-select";
-import {
-  colors,
-  languages,
-  shortcuts,
-  keyText,
-  shell,
-  type Mode,
-} from "./Preferences";
+import { languages, shortcuts, keyText, shell, type Mode } from "./Preferences";
 import {
   UserRound,
   Monitor,
@@ -167,36 +161,16 @@ function Account({ d }: { d: Desktop }) {
   const { prefs: p } = d;
   const avatar = t("头像", "Avatar");
   const nick = t("昵称", "Nickname");
-  const letter = t("首字母", "Initials");
   return (
     <>
       {signed ? (
         <>
           <Field label={avatar}>
-            <div className="ob-swatches">
-              <span className="ob-face" style={{ background: p.user.color }}>
-                {p.initials}
-              </span>
-              {colors.map((color, i) => (
-                <button
-                  key={color}
-                  aria-label={avatar + " " + (i + 1)}
-                  aria-pressed={p.user.color === color}
-                  style={{ background: color }}
-                  onClick={() => p.setUser("color", color)}
-                />
-              ))}
-              <input
-                aria-label={letter}
-                placeholder={letter}
-                maxLength={2}
-                value={p.user.initial}
-                onChange={(e) => p.setUser("initial", e.target.value)}
-              />
-            </div>
+            <AvatarEditor key={p.user.key} d={d} />
           </Field>
           <Field label={nick}>
             <input
+              className="ob-nickname"
               aria-label={nick}
               maxLength={32}
               value={p.user.nickname}

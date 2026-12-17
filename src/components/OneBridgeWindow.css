@@ -342,16 +342,6 @@ body,
   padding: 6px 16px;
   border-radius: 8px;
 }
-.v-mode {
-  flex-wrap: nowrap;
-}
-.v-mode button {
-  padding-inline: 14px;
-}
-.v-mode [aria-pressed="true"] {
-  background: var(--ink);
-  color: var(--card);
-}
 .v-spending strong {
   font-family: var(--mono);
 }
@@ -503,14 +493,6 @@ body,
   background: var(--soft);
   border-radius: 12px;
   margin-top: 2px;
-}
-.v-icon.claude_code {
-  color: var(--accent);
-  background: var(--tint);
-}
-.v-icon.workbuddy {
-  color: var(--green);
-  background: var(--mint);
 }
 .v-tool-bottom {
   margin-top: 14px;
@@ -1072,9 +1054,6 @@ body,
   }
 }
 @media (max-width: 740px) {
-  .v-mode button {
-    padding: 4px 8px;
-  }
   .v-shell main {
     padding: 12px;
   }
@@ -1139,7 +1118,13 @@ body,
 }
 @media (max-width: 560px) {
   .v-tool-info > .v-icon {
-    display: none;
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
+  }
+  .v-tool-info > .v-icon svg {
+    width: 18px;
+    height: 18px;
   }
   .v-dialog-title {
     padding: 14px;

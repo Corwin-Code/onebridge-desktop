@@ -97,11 +97,17 @@ const catalog = {
   ],
 };
 let signed = true;
+let balance = "199400480";
+let reachable = true;
+let offer25 = false;
 beforeEach(async () => {
   localStorage.clear();
   vi.clearAllMocks();
   await syncLanguageFromSettings("zh");
   signed = true;
+  balance = "199400480";
+  reachable = true;
+  offer25 = false;
   mock.catalog.mockReturnValue(catalog);
   mock.skills.mockResolvedValue([
     { id: "sample", name: "Review", apps: { codex: true } },
@@ -129,6 +135,20 @@ beforeEach(async () => {
             routes: [],
             topup_products: [
               {
+                product_id: "retired",
+                amount_cny_fen: "1000",
+                methods: ["wechat_native"],
+              },
+              ...(offer25
+                ? [
+                    {
+                      product_id: "new-small",
+                      amount_cny_fen: "2500",
+                      methods: ["wechat_native"],
+                    },
+                  ]
+                : []),
+              {
                 product_id: "small",
                 amount_cny_fen: "5000",
                 methods: ["wechat_native", "alipay_qr"],
@@ -151,7 +171,7 @@ beforeEach(async () => {
           };
         case "summary":
           return {
-            available_units: "199400480",
+            available_units: balance,
             held_units: "777777700",
             today_spent_units: "12500",
             cache_savings_units: "10000",
@@ -201,10 +221,14 @@ beforeEach(async () => {
           };
         case "invitation":
           return { aff_code: "invite/local" };
+        case "order":
+          return { order: { order_id: "mock-order", state: "cancelled" } };
+        case "order_status":
+          return { order_id: "mock-order", state: "cancelled" };
         case "ping":
           return {
             upstream_contacted: false,
-            edge_reachable: true,
+            edge_reachable: reachable,
             device_check: { state: "active" },
           };
         case "preview_widget":
@@ -244,20 +268,20 @@ describe("native OneBridge window", () => {
       /登录|切换账号/,
     );
     expect(screen.queryByText("线路与自备 Key")).toBeNull();
-    click("专业版");
+    expect(screen.queryByText(/简洁版|专业版/)).toBeNull();
+    expect(
+      document.querySelectorAll('.v-icon svg[fill="currentColor"]'),
+    ).toHaveLength(3);
+    expect(screen.getByRole("main").textContent).not.toContain("¥");
     click("模型与价目");
     click("线路与自备 Key");
     expect(screen.getAllByRole("tab")).toHaveLength(3);
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(localStorage.getItem("onebridge.experienceMode")).toBe(
-      "professional",
-    );
     click("添加自备 Key");
     expect(screen.getByLabelText("API Key").getAttribute("type")).toBe(
       "password",
     );
     click("关闭");
-    click("简洁版");
     click("我的工具");
     expect(screen.getAllByRole("article")).toHaveLength(3);
     expect(actions("switch_route")).toHaveLength(0);
@@ -312,9 +336,118 @@ describe("native OneBridge window", () => {
     click("扫码充值");
     click("支付宝");
     expect(button("支付宝").getAttribute("aria-pressed")).toBe("true");
-    expect(screen.getByText(/电子发票/)).toBeTruthy();
+    const dialog = within(screen.getByRole("dialog"));
+    expect(
+      dialog.getByText("单笔实付满 ¥200，可在网页控制台申请电子发票。"),
+    ).toBeTruthy();
+    expect(
+      dialog
+        .getAllByRole("button")
+        .filter((b) => b.textContent?.startsWith("¥"))
+        .map((b) => b.textContent),
+    ).toEqual(["¥25", "¥50", "¥100", "¥200", "¥500", "¥1000"]);
+    expect(button("¥25").hasAttribute("disabled")).toBe(true);
+    expect(button("¥50").getAttribute("aria-pressed")).toBe("true");
     click("关闭");
     expect(actions("order")).toEqual([]);
+  });
+  it("orders only the exact live 25 yuan product, never a legacy amount", async () => {
+    offer25 = true;
+    await start();
+    click("用量与账单");
+    click("扫码充值");
+    expect(button("¥25").getAttribute("aria-pressed")).toBe("true");
+    expect(actions("order")).toHaveLength(0);
+    click("生成付款码");
+    await screen.findByText("已取消");
+    expect(actions("order")).toEqual([
+      expect.objectContaining({
+        product: "new-small",
+        method: "wechat_native",
+      }),
+    ]);
+  });
+  it("uses only explicit gateway refresh, without device credentials or startup update checks", async () => {
+    await start();
+    expect(actions("ping")).toHaveLength(0);
+    expect(mock.invoke.mock.calls.map(([k]) => k)).not.toContain(
+      "check_for_updates",
+    );
+    reachable = false;
+    click(/直连正常 · 刷新连接/);
+    await screen.findByRole("button", { name: /连接异常 · 刷新连接/ });
+    reachable = true;
+    click(/连接异常 · 刷新连接/);
+    await screen.findByRole("button", { name: /直连正常 · 刷新连接/ });
+    expect(actions("ping")).toEqual(
+      Array(2).fill({ action: "ping", tool: null }),
+    );
+    expect(actions("takeover")).toEqual([]);
+  });
+  it("refreshes the public catalog instead of invoking a signed-in action when logged out", async () => {
+    signed = false;
+    render(<OneBridgeWindow />);
+    await screen.findByRole("button", { name: "登录" });
+    mock.refresh.mockResolvedValueOnce(false);
+    click(/直连正常 · 刷新连接/);
+    await screen.findByRole("button", { name: /连接异常 · 刷新连接/ });
+    expect(mock.refresh).toHaveBeenCalledTimes(1);
+    expect(actions("ping")).toHaveLength(0);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+  it("acknowledges notifications, keeps clear state until the next catalog and only opens updates on request", async () => {
+    balance = "20000";
+    const view = render(<OneBridgeWindow />);
+    await screen.findByText("¥0.00");
+    click("环境诊断 Doctor");
+    await screen.findByText("OPENAI_BASE_URL");
+    click("关闭");
+    click("通知中心");
+    await screen.findByText("检查工具环境");
+    expect(screen.getByText("余额偏低")).toBeTruthy();
+    expect(screen.getByText("模型目录已同步")).toBeTruthy();
+    click("查看价目");
+    await screen.findByRole("table");
+    click("通知中心");
+    click("全部已读");
+    expect(button("通知中心").getAttribute("data-unread")).toBe("false");
+    click("清空");
+    click("关闭");
+    click("通知中心");
+    await screen.findByText("暂无通知");
+    mock.catalog.mockReturnValue({ ...catalog, catalog_version: 10 });
+    view.rerender(<OneBridgeWindow />);
+    expect(button("通知中心").getAttribute("data-unread")).toBe("true");
+    expect(screen.getByText("模型目录已同步")).toBeTruthy();
+    expect(screen.queryByText("余额偏低")).toBeNull();
+    click("手动检查更新");
+    await waitFor(() =>
+      expect(
+        mock.invoke.mock.calls.filter(([k]) => k === "check_for_updates"),
+      ).toHaveLength(1),
+    );
+    click("通知中心");
+    await screen.findByText("已打开发布页");
+    expect(actions("order")).toEqual([]);
+  });
+  it("shares the account photo, supports reset, and rejects non-images", async () => {
+    const key = "onebridge.user.user@example.test.avatar";
+    localStorage.setItem(key, "data:image/png;base64,eA==");
+    await start();
+    click("我的账户");
+    click(/^设置/);
+    await screen.findByText("上传头像");
+    expect(document.querySelectorAll(".ob-face img")).toHaveLength(2);
+    click("恢复默认");
+    expect(localStorage.getItem(key)).toBeNull();
+    expect(document.querySelectorAll(".ob-face img")).toHaveLength(0);
+    fireEvent.change(document.querySelector('input[type="file"]')!, {
+      target: {
+        files: [new File(["bad"], "bad.svg", { type: "image/svg+xml" })],
+      },
+    });
+    await screen.findByText("请选择有效的 PNG、JPG 或 WebP 图片");
+    expect(localStorage.getItem(key)).toBeNull();
   });
   it("handles an empty catalog with no fallback prices", async () => {
     mock.catalog.mockReturnValue({ ...catalog, items: [] });
@@ -371,7 +504,6 @@ describe("native OneBridge window", () => {
   });
   it("uses native MCP sync and prompt libraries directly", async () => {
     await start();
-    click("专业版");
     click("扩展与技能");
     await screen.findByText("Review");
     fireEvent.click(screen.getByRole("checkbox", { name: "WorkBuddy" }));
@@ -415,6 +547,17 @@ describe("native OneBridge window", () => {
     expect(JSON.stringify(actions("publish"))).not.toMatch(
       /example.test|1234|installation/,
     );
+  });
+  it("can dismiss the palette immediately after the option-space shortcut", async () => {
+    localStorage.setItem("onebridge.shortcut", "space");
+    await start();
+    fireEvent.keyDown(window, { key: " ", code: "Space", altKey: true });
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    fireEvent.keyDown(window, { key: "Escape", isComposing: true });
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(actions("update_model")).toEqual([]);
   });
   it("disables the shortcut and badge at startup but keeps click and settings available", async () => {
     localStorage.setItem("onebridge.shortcut", "off");

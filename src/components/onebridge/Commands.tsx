@@ -54,6 +54,17 @@ export function useCommands(d: Desktop) {
     }
     function key(e: KeyboardEvent) {
       if (e.repeat || e.isComposing || e.defaultPrevented) return;
+      // The palette can receive Escape before the portal registers its dismiss handler.
+      if (
+        e.key === "Escape" &&
+        current.current.modal?.kind === "palette" &&
+        !current.current.busy
+      ) {
+        e.preventDefault();
+        current.current.open(null);
+        current.current.notify("");
+        return;
+      }
       if (commandKey(e, current.current.prefs.shortcut)) {
         e.preventDefault();
         open("palette");
@@ -230,6 +241,7 @@ type Report = {
 };
 export function Doctor({ d }: { d: Desktop }) {
   const { t } = d;
+  const { setEnvironmentIssues } = d;
   const [report, show] = useState<Report>();
   const [round, scan] = useState(0);
   const [error, fail] = useState("");
@@ -239,7 +251,10 @@ export function Doctor({ d }: { d: Desktop }) {
     fail("");
     void call<Report>("doctor")
       .then((result) => {
-        if (live) show(result);
+        if (live) {
+          show(result);
+          setEnvironmentIssues(result.issues.length > 0);
+        }
       })
       .catch((e) => {
         if (live) fail(friendlyError(e));
@@ -247,7 +262,7 @@ export function Doctor({ d }: { d: Desktop }) {
     return () => {
       live = false;
     };
-  }, [round]);
+  }, [round, setEnvironmentIssues]);
   return (
     <div className="v-stack ob-doctor">
       <div className="v-between">

@@ -79,6 +79,13 @@ function Activity({ d }: { d: Desktop }) {
   );
 }
 
+function invoiceNote(t: Desktop["t"]) {
+  return t(
+    "单笔实付满 ¥200，可在网页控制台申请电子发票。",
+    "Request an e-invoice in the web console for a single payment of ¥200 or more.",
+  );
+}
+
 export function Billing({ d }: { d: Desktop }) {
   const {
     t,
@@ -139,7 +146,7 @@ export function Billing({ d }: { d: Desktop }) {
               </div>
               <div className="v-between v-payment-note">
                 <span>{t("微信 / 支付宝直充", "WeChat Pay / Alipay")}</span>
-                <span>{t("单笔满 ¥500 可开发票", "E-invoices from ¥500")}</span>
+                <span>{invoiceNote(t)}</span>
               </div>
             </>
           ) : (
@@ -151,12 +158,7 @@ export function Billing({ d }: { d: Desktop }) {
                   "Sign in to see your balance and bills",
                 )}
               </h1>
-              <p>
-                {t(
-                  "按人民币计价，单笔实付满 ¥500 支持在线开具电子发票。",
-                  "Prices in CNY. E-invoices available for a single payment of ¥500 or more.",
-                )}
-              </p>
+              <p>{invoiceNote(t)}</p>
               <button
                 className="v-btn teal"
                 onClick={() => d.open({ kind: "login" })}
@@ -323,7 +325,11 @@ export function Prices({ d }: { d: Desktop }) {
             <button
               className="v-btn"
               disabled={d.busy}
-              onClick={() => void d.run(refreshModels)}
+              onClick={() =>
+                void d.run(async () => {
+                  await refreshModels();
+                })
+              }
             >
               <RefreshCw />
               {t("刷新价目", "Refresh prices")}
@@ -410,19 +416,30 @@ function pending(): Checkout | undefined {
 }
 export function Recharge({ d }: { d: Desktop }) {
   const { t } = d;
-  const products = d.session.profile?.topup_products ?? [];
+  // Only an exact, enabled product returned by the account API can create an order.
+  const offered = d.session.profile?.topup_products ?? [];
+  const amounts = [25, 50, 100, 200, 500, 1000].map((yuan) => ({
+    yuan,
+    product: offered.find(
+      (p) =>
+        p.amount_cny_fen === String(yuan * 100) &&
+        p.methods.some((m) => m === "wechat_native" || m === "alipay_qr"),
+    ),
+  }));
   const [checkout, setCheckout] = useState(pending);
-  const [product, select] = useState(
-    checkout?.product ?? products[0]?.product_id,
-  );
-  const active = products.find((p) => p.product_id === product);
+  const [selection, select] = useState(checkout?.product);
+  const product =
+    selection ?? amounts.find((a) => a.product)?.product?.product_id;
+  const active = amounts.find(
+    (a) => a.product?.product_id === product,
+  )?.product;
   const methods = [
     ["wechat_native", t("微信支付", "WeChat Pay")],
     ["alipay_qr", t("支付宝", "Alipay")],
   ];
-  const [method, choose] = useState(
-    checkout?.method ?? active?.methods[0] ?? "",
-  );
+  const [payment, choose] = useState(checkout?.method);
+  const method =
+    payment ?? methods.find(([id]) => active?.methods.includes(id))?.[0] ?? "";
   const [order, setOrder] = useState<Order>();
   const [qr, setQr] = useState("");
   const [pollError, setPollError] = useState(false);
@@ -491,7 +508,7 @@ export function Recharge({ d }: { d: Desktop }) {
     localStorage.setItem(orderKey, JSON.stringify(v));
   }
   async function create() {
-    if (!active?.methods.includes(method)) return;
+    if (!product || !active?.methods.includes(method)) return;
     const operation =
       checkout?.product === product && checkout?.method === method && !finished
         ? checkout.operation
@@ -509,18 +526,20 @@ export function Recharge({ d }: { d: Desktop }) {
       <div>
         <b>{t("选择充值金额", "Choose amount")}</b>
         <div className="v-amounts">
-          {products.map((p) => (
+          {amounts.map(({ yuan, product: p }) => (
             <button
               className="v-btn"
-              key={p.product_id}
-              aria-pressed={product === p.product_id}
-              disabled={d.busy || locked}
+              key={yuan}
+              aria-pressed={!!p && product === p.product_id}
+              disabled={!p || d.busy || locked}
+              title={p ? undefined : t("该金额暂不可用", "Amount unavailable")}
               onClick={() => {
+                if (!p) return;
                 select(p.product_id);
-                choose(p.methods.includes(method) ? method : p.methods[0]);
+                choose(p.methods.includes(method) ? method : undefined);
               }}
             >
-              ¥{Number(p.amount_cny_fen) / 100}
+              ¥{yuan}
             </button>
           ))}
         </div>
@@ -554,7 +573,7 @@ export function Recharge({ d }: { d: Desktop }) {
       {pollError && (
         <p>{t("暂时无法更新订单，正在重试", "Order unavailable. Retrying…")}</p>
       )}
-      {!active?.methods.length && (
+      {!amounts.some((a) => a.product) && !locked && (
         <p>
           {t(
             "暂未开放在线充值，请稍后再试。",
@@ -562,13 +581,9 @@ export function Recharge({ d }: { d: Desktop }) {
           )}
         </p>
       )}
-      <p>
-        {t(
-          "单笔实付满 ¥500，可在网页控制台申请电子发票。",
-          "Request an e-invoice in the web console for a single payment of ¥500 or more.",
-        )}
-      </p>
-      {(!locked || (!qr && order?.state === "waiting_confirmation")) && (
+      <p>{invoiceNote(t)}</p>
+      {(!locked ||
+        (!!active && !qr && order?.state === "waiting_confirmation")) && (
         <button
           className="v-btn teal"
           disabled={d.busy || !active?.methods.includes(method)}
