@@ -553,7 +553,8 @@ body,
   max-width: calc(100vw - 24px);
   max-height: var(--radix-select-content-available-height);
   padding: 4px;
-  z-index: 4;
+  /* Settings selects portal to the document, above the dialog and its mask. */
+  z-index: 50;
   border-radius: 12px;
   box-shadow: 0 10px 26px #1414131c;
 }
