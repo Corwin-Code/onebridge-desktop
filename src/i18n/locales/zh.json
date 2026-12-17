@@ -755,15 +755,15 @@
         },
         "codexHistoryUnify": {
           "name": "Codex 会话统一迁移备份",
-          "hint": "开启「统一 Codex 会话历史」并迁入既有会话时留的会话副本。关闭该开关时的「恢复备份」依赖它，删除后无法再把迁移过的官方会话还原回原分组。"
+          "hint": "开启「统一 Codex 会话历史」并迁入既有会话时留的会话副本。关闭该开关时的「恢复备份」依赖它，删除后无法再把迁移过的官方会话还原到原来的分类。"
         },
         "codexHistoryUnifyRestore": {
           "name": "Codex 会话统一还原备份",
           "hint": "执行「恢复备份」前留的会话副本，OneBridge 不会再读取。"
         },
         "codexHistoryProviderMigration": {
-          "name": "Codex 会话分组迁移备份",
-          "hint": "会话分组迁移前留的副本，OneBridge 不会再读取。"
+          "name": "Codex 会话分类迁移备份",
+          "hint": "会话分类迁移前留的副本，OneBridge 不会再读取。"
         },
         "liveFirstWrite": {
           "name": "配置文件首次写入备份",
@@ -1638,7 +1638,7 @@
     "noSessionsCount": "无会话",
     "clearSearch": "清空搜索",
     "foundCount": "找到 {{count}} 个会话",
-    "groupBy": "分组方式",
+    "groupBy": "分类方式",
     "groupByTime": "按时间",
     "groupByProject": "按项目",
     "desktopNote": "Claude Desktop 没有单独的会话记录，这里显示 Claude Code 的会话。",

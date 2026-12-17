@@ -92,7 +92,10 @@ describe("OneBridge experience", () => {
       expect(
         calls.invoke.mock.calls.filter(
           ([cmd, args]) =>
-            cmd === "onebridge_action" && args.request.action !== "local",
+            cmd === "onebridge_action" &&
+            !["local", "catalog", "watch_catalog"].includes(
+              args.request.action,
+            ),
         ),
       ).toEqual([]);
     } finally {
@@ -118,6 +121,27 @@ describe("OneBridge experience", () => {
               ]),
             ),
           };
+        case "catalog":
+          return {
+            etag: '"1"',
+            catalog: {
+              currency: "CNY",
+              per_tokens: 1000000,
+              catalog_version: 1,
+              items: [
+                {
+                  model_id: "fixture",
+                  display_name: "Example",
+                  tools: Object.keys(managed),
+                  input_price_cny: "1.25",
+                  cache_read_price_cny: "0.10",
+                  output_price_cny: "2.25",
+                },
+              ],
+            },
+          };
+        case "watch_catalog":
+          return new Promise(() => {});
         case "profile":
           return {
             capabilities: [],

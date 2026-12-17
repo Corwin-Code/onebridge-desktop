@@ -7,6 +7,11 @@ import { providersApi } from "@/lib/api/providers";
 import { OneBridgeLogin } from "./OneBridgeLogin";
 import { Simple } from "./OneBridgeExperience";
 import App from "../App";
+import {
+  currentCatalog,
+  refreshModels,
+  usePublicCatalog,
+} from "@/lib/onebridgeCatalog";
 
 const tools = ["claude_code", "codex_cli", "workbuddy"] as const;
 type Tool = (typeof tools)[number];
@@ -32,6 +37,10 @@ type Panel = "auth" | "billing" | "devices" | "providers" | "extensions";
 export default function OneBridgeWindow() {
   const frame = useRef<HTMLIFrameElement>(null);
   const channel = useRef<MessagePort | null>(null);
+  const catalog = usePublicCatalog();
+  useEffect(() => {
+    if (catalog !== undefined) channel.current?.postMessage({ catalog });
+  }, [catalog]);
   const busy = useRef(false);
   const generation = useRef(0);
   const [panel, setPanel] = useState<Panel | null>(null);
@@ -42,8 +51,7 @@ export default function OneBridgeWindow() {
   const reload = useCallback(async () => {
     const version = ++generation.current;
     const local = await call<Local>("local");
-    const [profile, summary, bindings, providers, mcp] = await Promise.all([
-      local.signed_in ? call<{ routes: Route[] }>("profile") : undefined,
+    const [summary, bindings, providers, mcp] = await Promise.all([
       local.signed_in
         ? call<{
             available_units: string;
@@ -76,8 +84,6 @@ export default function OneBridgeWindow() {
           tools.map((t) => [t, { managed: local[t]?.managed === true }]),
         ),
         origin: local.origin,
-        routes:
-          profile?.routes.map(({ tool, model }) => ({ tool, model })) ?? [],
         available: summary?.available_units,
         held: summary?.held_units,
         recent: summary?.recent_usage ?? [],
@@ -107,7 +113,19 @@ export default function OneBridgeWindow() {
     channel.current = ports.port1;
     ports.port1.onmessage = async ({ data }) => {
       try {
+        if (data.name === "refreshModels") {
+          await refreshModels();
+          return;
+        }
+        if (data.name === "support") {
+          await settingsApi.openExternal(
+            "https://onebridge.site/pricing?chat=1",
+          );
+          return;
+        }
         if (data.name === "ready") {
+          if (currentCatalog() !== undefined)
+            ports.port1.postMessage({ catalog: currentCatalog() });
           await reload();
           return;
         }
@@ -150,8 +168,16 @@ export default function OneBridgeWindow() {
           const results: string[] = [];
           for (const tool of tools) {
             if (local[tool]?.managed) continue;
-            const route = routes.find((r) => r.tool === tool);
+            const selected = data.fields?.models?.[tool];
+            const available = currentCatalog()?.items.some(
+              (m) => m.model_id === selected && m.tools.includes(tool),
+            );
+            const route =
+              available &&
+              routes.find((r) => r.tool === tool && r.model === selected);
+            if (!selected) continue;
             if (!route) {
+              void refreshModels();
               results.push(tool + " · " + i18n.t("onebridge.noRoute"));
               continue;
             }
@@ -171,6 +197,7 @@ export default function OneBridgeWindow() {
                   ),
               );
             } catch (e) {
+              void refreshModels();
               results.push(tool + " · " + String(e));
             }
           }

@@ -1372,7 +1372,7 @@ export function SessionManagerPage({
 
             <SegmentedControl<GroupMode>
               aria-label={t("sessionManager.groupBy", {
-                defaultValue: "分组方式",
+                defaultValue: "分类方式",
               })}
               value={groupMode}
               onValueChange={setGroupMode}
