@@ -177,10 +177,14 @@ export function friendlyError(e: unknown) {
 }
 export function useDesktop() {
   const t = useCopy();
-  const [page, navigate] = useState<Page>("tools");
-  const [pro, setProfessional] = useState(
-    () => localStorage.getItem("onebridge.experienceMode") === "professional",
-  );
+  const [page, setPage] = useState<Page>("tools");
+  const [routes, showRoutes] = useState(false);
+  const [edge, setEdge] = useState<boolean>();
+  const [environmentIssues, setEnvironmentIssues] = useState(false);
+  function navigate(next: Page) {
+    showRoutes(false);
+    setPage(next);
+  }
   const [modal, open] = useState<Overlay | null>(null);
   const [message, notify] = useState("");
   const [local, setLocal] = useState<Local>();
@@ -194,9 +198,10 @@ export function useDesktop() {
   const [latency, setLatency] = useState<Partial<Record<Tool, number>>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const account = useRef<string>();
   const lock = useRef(false),
     generation = useRef(0);
-  const catalog = usePublicCatalog();
+  const catalog = usePublicCatalog(setEdge);
   const signed = !!local?.signed_in;
   const models = (tool: Tool) =>
     (catalog?.items ?? []).filter((m) => m.tools.includes(tool));
@@ -230,7 +235,8 @@ export function useDesktop() {
       const next = await call<Local>("local");
       if (!valid()) return;
       setLocal(next);
-      if (!next.signed_in) setSession({});
+      if (!next.signed_in || next.email !== account.current) setSession({});
+      account.current = next.email;
       const [ws, remote] = await Promise.allSettled([
         call<Workspace>("workspace"),
         next.signed_in
@@ -243,6 +249,7 @@ export function useDesktop() {
       ]);
       if (!valid()) return;
       if (ws.status === "fulfilled") setWorkspace(ws.value ?? {});
+      if (next.signed_in) setEdge(remote.status === "fulfilled");
       if (remote.status === "fulfilled" && remote.value) {
         const [profile, summary, bindings] = remote.value;
         setSession({ profile, summary, devices: bindings.items ?? [] });
@@ -276,13 +283,6 @@ export function useDesktop() {
     const timer = setTimeout(() => notify(""), 4200);
     return () => clearTimeout(timer);
   }, [message]);
-  function setPro(value: boolean) {
-    localStorage.setItem(
-      "onebridge.experienceMode",
-      value ? "professional" : "simple",
-    );
-    setProfessional(value);
-  }
   async function run(fn: () => Promise<void>, success?: string) {
     if (lock.current) return false;
     lock.current = true;
@@ -410,39 +410,46 @@ export function useDesktop() {
       t("默认模型已更新", "Default model updated"),
     );
   }
-  function ping(tool: Tool) {
-    if (!signed) {
+  function ping(tool?: Tool) {
+    if (!signed && tool) {
       open({ kind: "login" });
       return;
     }
     void run(async () => {
-      setLatency((prev) => ({ ...prev, [tool]: undefined }));
+      const bound = tool && connected(tool);
+      if (tool) setLatency((prev) => ({ ...prev, [tool]: undefined }));
       const start = performance.now();
-      const r = await call<{
-        edge_reachable: boolean;
-        upstream_contacted: boolean;
-        device_check?: { state: string };
-      }>("ping", { tool: connected(tool) ? tool : null });
-      if (
-        r.upstream_contacted !== false ||
-        !r.edge_reachable ||
-        (connected(tool) && r.device_check?.state !== "active")
-      )
-        throw Error("连接未通过，请检查网络");
+      let ok = false;
+      try {
+        if (!signed) {
+          // Anonymous connectivity uses the same conditional public catalog read.
+          ok = await refreshModels();
+        } else {
+          const r = await call<{
+            edge_reachable: boolean;
+            upstream_contacted: boolean;
+            device_check?: { state: string };
+          }>("ping", { tool: bound ? tool : null });
+          ok = r.upstream_contacted === false && r.edge_reachable === true;
+          if (ok && bound && r.device_check?.state !== "active")
+            throw Error("设备连接异常，请重新接通");
+        }
+      } finally {
+        setEdge(ok);
+      }
+      if (!ok) throw Error("连接未通过，请检查网络");
       const ms = Math.max(1, Math.round(performance.now() - start));
-      setLatency((prev) => ({ ...prev, [tool]: ms }));
-      notify(
-        compact[tool] +
-          (connected(tool)
+      if (tool) setLatency((prev) => ({ ...prev, [tool]: ms }));
+      const label = tool
+        ? compact[tool] +
+          (bound
             ? t(" · 设备连接正常", " · Device reachable")
             : t(
                 " · 网关可达，工具尚未接通",
                 " · Gateway reachable, tool disconnected",
-              )) +
-          " · " +
-          ms +
-          " ms",
-      );
+              ))
+        : t("直连正常", "Connected");
+      notify(label + " · " + ms + " ms");
     });
   }
   function requireLogin() {
@@ -472,8 +479,11 @@ export function useDesktop() {
     page,
     prefs,
     navigate,
-    pro,
-    setPro,
+    routes,
+    showRoutes,
+    edge,
+    environmentIssues,
+    setEnvironmentIssues,
     modal,
     open,
     notify,

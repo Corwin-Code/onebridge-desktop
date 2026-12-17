@@ -230,6 +230,7 @@ type Report = {
 };
 export function Doctor({ d }: { d: Desktop }) {
   const { t } = d;
+  const { setEnvironmentIssues } = d;
   const [report, show] = useState<Report>();
   const [round, scan] = useState(0);
   const [error, fail] = useState("");
@@ -239,7 +240,10 @@ export function Doctor({ d }: { d: Desktop }) {
     fail("");
     void call<Report>("doctor")
       .then((result) => {
-        if (live) show(result);
+        if (live) {
+          show(result);
+          setEnvironmentIssues(result.issues.length > 0);
+        }
       })
       .catch((e) => {
         if (live) fail(friendlyError(e));
@@ -247,7 +251,7 @@ export function Doctor({ d }: { d: Desktop }) {
     return () => {
       live = false;
     };
-  }, [round]);
+  }, [round, setEnvironmentIssues]);
   return (
     <div className="v-stack ob-doctor">
       <div className="v-between">

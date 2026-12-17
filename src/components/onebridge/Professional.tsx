@@ -99,7 +99,6 @@ export function Providers({ d }: { d: Desktop }) {
         <div>
           <div className="v-row">
             <h1>{t("线路与自备 Key", "Routes & keys")}</h1>
-            <small className="orange">{t("专业模式", "Pro")}</small>
           </div>
           <p>
             {t(

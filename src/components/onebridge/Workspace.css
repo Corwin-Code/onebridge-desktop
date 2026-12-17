@@ -40,7 +40,7 @@
 .ob-user,
 .ob-pop button,
 .ob-line,
-.ob-swatches,
+.ob-avatar,
 .ob-settings nav button,
 .ob-settings .v-segments button,
 .ob-commands label,
@@ -154,10 +154,30 @@
   place-items: center;
   width: 33px;
   height: 33px;
+  overflow: hidden;
+  background: #284641;
+  outline: 1px solid var(--edge);
+  outline-offset: 1px;
   border-radius: 50%;
   color: white;
   font-weight: 600;
   font-size: 13px;
+}
+.ob-face img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.ob-avatar {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.ob-avatar input[hidden] {
+  display: none;
+}
+.ob-avatar [role="alert"] {
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 .ob-name {
   display: grid;
@@ -232,8 +252,7 @@
   height: 15px;
 }
 .ob-pop button > :last-child:not(:first-child),
-.ob-widget-row button > span,
-.ob-widget-row div svg {
+.ob-widget-row button > span {
   margin-left: auto;
   color: var(--dim);
 }
@@ -254,19 +273,11 @@
   text-overflow: ellipsis;
   overflow: hidden;
 }
-.v-rates {
-  font: 500 11px/17px var(--mono);
-  padding: 4px 10px;
-  border: 1px solid var(--soft);
-  border-radius: 99px;
-  background: var(--paper);
+.ob-capability {
+  color: var(--dim);
+  font-size: 11px;
+  line-height: 16px;
   white-space: normal;
-}
-.v-rates small {
-  background: none;
-  padding: 0;
-  color: inherit;
-  font-size: 10px;
 }
 .v-file button {
   padding-right: 0;
@@ -510,35 +521,29 @@
 .ob-settings .ob-line {
   padding: 4px 0;
 }
-.ob-settings .ob-line input {
-  width: min(48%, 220px);
-  padding: 5px 9px;
+.ob-settings .ob-line .ob-nickname {
+  width: min(180px, 65%);
+  padding: 6px 9px;
   margin: 0;
   font-size: 12px;
-  text-align: right;
+  text-align: left;
+  border: 1px solid var(--edge);
+  border-radius: 7px;
+  background: var(--card);
+  color: var(--ink);
 }
-.ob-settings .ob-swatches input {
-  width: 70px;
-  text-align: center;
+.ob-settings .ob-line .ob-nickname:focus {
+  border-color: var(--green);
 }
 .ob-settings .v-trigger {
-  max-width: 60%;
-  min-width: 132px;
+  flex: 0 0 140px;
+  width: 140px;
+  max-width: 100%;
   justify-content: space-between;
   background: var(--paper);
 }
 .ob-settings .ob-danger {
   color: var(--copper);
-}
-.ob-swatches button {
-  width: 18px;
-  height: 18px;
-  border-radius: 100%;
-  flex: none;
-}
-.ob-swatches button[aria-pressed="true"] {
-  outline: 1.5px solid var(--green);
-  outline-offset: 2px;
 }
 .ob-settings .v-segments button {
   gap: 5px;
@@ -650,52 +655,217 @@
   color: #a4edcd;
 }
 .v-dialog.widget {
-  width: 328px;
+  width: 268px;
 }
 .ob-widget {
   width: 100%;
-  padding: 6px 8px;
+  padding: 5px 7px;
   border-radius: 12px;
 }
 .ob-widget strong {
-  font-size: 14px;
+  font-size: 13px;
+  gap: 6px;
 }
 .ob-widget > .v-between:first-child {
-  padding: 10px 6px 13px;
+  padding: 8px 5px 10px;
+  gap: 5px;
   border-bottom: 1px solid var(--line);
 }
 .ob-widget > .v-between:first-child > span {
-  font: 600 13px var(--mono);
+  font: 600 12px var(--mono);
   color: var(--green);
+  overflow-wrap: anywhere;
+  text-align: right;
 }
 .ob-widget button {
   font-size: 12px;
-  padding: 9px 7px;
-  gap: 6px;
+  padding: 7px 5px;
+  gap: 5px;
   border-radius: 6px;
 }
 .ob-widget-row > button {
   width: 100%;
-  padding-block: 13px;
+  padding-block: 10px;
 }
 .ob-widget-row > button b {
   white-space: nowrap;
 }
+.ob-widget-row > button span {
+  min-width: 0;
+}
 .ob-widget-row div {
   background: var(--paper);
-  padding: 4px;
-  border-radius: 8px;
-  max-height: 180px;
+  padding: 3px;
+  border-radius: 7px;
+  max-height: 170px;
   overflow: auto;
 }
 .ob-widget-row div button {
   width: 100%;
   overflow-wrap: anywhere;
+  text-align: left;
+  gap: 8px;
+}
+.ob-widget-row div button svg {
+  margin-left: 0;
+  color: var(--green);
 }
 .ob-widget > .v-between:last-child {
   margin-top: 3px;
   border-top: 1px solid var(--line);
-  padding-top: 5px;
+  padding-top: 4px;
+  gap: 4px;
+}
+.ob-widget > .v-between:last-child button {
+  white-space: nowrap;
+}
+
+.ob-actions,
+.ob-bell,
+.ob-gateway,
+.ob-inbox-head,
+.ob-inbox-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ob-gateway,
+.ob-bell {
+  height: 29px;
+  padding: 0 8px;
+  white-space: nowrap;
+  border-radius: 8px;
+  color: var(--dim);
+}
+.ob-bell {
+  width: 29px;
+  justify-content: center;
+  position: relative;
+  color: var(--ink);
+}
+.ob-gateway:hover,
+.ob-bell:hover,
+.ob-bell[data-state="open"] {
+  background: var(--side);
+  color: var(--ink);
+}
+.ob-gateway i,
+.ob-bell i,
+.ob-notice i {
+  display: block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.ob-gateway[data-health="ok"] i {
+  background: var(--green);
+}
+.ob-gateway[data-health="unknown"] i {
+  background: var(--edge);
+}
+.ob-bell i {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  box-shadow: 0 0 0 1px var(--card);
+}
+.ob-inbox {
+  z-index: 30;
+  width: min(360px, calc(100vw - 22px));
+  max-height: min(550px, var(--radix-popover-content-available-height));
+  display: flex;
+  flex-direction: column;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  box-shadow:
+    0 12px 36px #1414131c,
+    0 2px 6px #14141308;
+  overflow: hidden;
+}
+.ob-inbox-head {
+  gap: 12px;
+  padding: 12px 11px 12px 17px;
+  border-bottom: 1px solid var(--line);
+}
+.ob-inbox-head h2 {
+  margin-right: auto;
+  font-size: 14px;
+}
+.ob-inbox-head .v-link {
+  font-size: 11px;
+  gap: 4px;
+}
+.ob-inbox-head .v-close {
+  position: static;
+  width: 23px;
+  height: 23px;
+}
+.ob-inbox-list {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.ob-notice {
+  display: grid;
+  grid-template-columns: 30px 1fr 6px;
+  gap: 11px;
+  margin: 0 17px;
+  padding: 16px 0;
+}
+.ob-notice + .ob-notice {
+  border-top: 1px solid var(--soft);
+}
+.ob-notice > svg {
+  background: var(--mint);
+  color: var(--green);
+  border-radius: 9px;
+  width: 30px;
+  height: 30px;
+  padding: 7px;
+}
+.ob-notice[data-read="true"] > svg {
+  background: var(--soft);
+  color: var(--dim);
+}
+.ob-notice i {
+  margin-top: 5px;
+}
+.ob-notice p {
+  margin: 4px 0 9px;
+  line-height: 1.55;
+}
+.ob-notice strong {
+  font-size: 13px;
+}
+.ob-quiet {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding: 35px 0;
+}
+.ob-inbox-foot {
+  padding: 12px 17px;
+  border-top: 1px solid var(--line);
+  background: var(--paper);
+}
+.ob-inbox-foot .v-link {
+  color: var(--dim);
+}
+@media (max-width: 500px) {
+  .ob-gateway span {
+    display: none;
+  }
+  .ob-gateway {
+    padding: 0 10px;
+  }
+  .ob-actions {
+    gap: 3px;
+  }
+  .ob-inbox-head {
+    gap: 8px;
+    padding-inline: 12px;
+  }
 }
 @media (max-width: 1100px) {
   .v-shell aside {
@@ -813,10 +983,6 @@
   .v-file code {
     padding: 4px 6px;
   }
-  .v-rates {
-    font-size: 10px;
-    padding-inline: 7px;
-  }
   .ob-settings {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr);
@@ -842,7 +1008,7 @@
   .ob-settings section {
     padding: 14px;
   }
-  .ob-swatches {
+  .ob-avatar {
     gap: 6px;
     flex-wrap: wrap;
   }
@@ -855,10 +1021,6 @@
   }
   .ob-line > :first-child {
     max-width: 100%;
-  }
-  .ob-swatches button {
-    width: 15px;
-    height: 15px;
   }
   .ob-settings .v-segments button {
     font-size: 11px;
@@ -876,10 +1038,6 @@
   .v-nav > span,
   .ob-search kbd {
     display: none;
-  }
-  .v-top .v-mode button {
-    font-size: 11px;
-    padding-inline: 6px;
   }
   .ob-search {
     position: static;

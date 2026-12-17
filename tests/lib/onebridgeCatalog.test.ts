@@ -93,6 +93,28 @@ describe("public model refresh", () => {
     expect(watch).toHaveBeenLastCalledWith(9);
     stop();
   });
+  it("reports a failed read and 304 recovery without replacing the cached catalog", async () => {
+    const read = vi
+      .fn()
+      .mockResolvedValueOnce(page(1, ["ok"]))
+      .mockRejectedValueOnce(Error("offline"))
+      .mockResolvedValue({ unchanged: true });
+    const reader = createCatalogReader(
+      read,
+      () => new Promise<number>(() => {}),
+    );
+    const report = vi.fn();
+    const detach = reader.onConnection(report);
+    await reader.refresh();
+    const cached = reader.snapshot();
+    expect(await reader.refresh()).toBe(false);
+    expect(reader.snapshot()).toBe(cached);
+    expect(await reader.refresh()).toBe(true);
+    expect(reader.snapshot()).toBe(cached);
+    detach();
+    await reader.refresh();
+    expect(report.mock.calls).toEqual([[true], [false], [true]]);
+  });
   it("keeps the last successful response and backs off if a refresh fails", async () => {
     const read = vi
       .fn()

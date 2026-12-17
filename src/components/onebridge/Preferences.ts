@@ -15,14 +15,6 @@ export const keyText: Record<Binding, string> = {
   space: isMac ? "⌥ Space" : "Alt Space",
   off: "",
 };
-export const colors = [
-  "#273e3b",
-  "#cb6549",
-  "#25796d",
-  "#67518a",
-  "#3b6297",
-  "#6a5943",
-];
 export const languages = {
   zh: "简体中文",
   "zh-TW": "繁體中文",
@@ -51,9 +43,12 @@ function profile(email: string) {
   const key = "onebridge.user." + email.toLowerCase();
   const read = (field: string) => localStorage.getItem(key + "." + field);
   const nickname = read("nickname") ?? email.split("@")[0] ?? "";
-  const initial = read("initial") ?? "";
-  const color = colors.find((c) => c === read("color")) ?? colors[0];
-  return { key, nickname, initial, color };
+  const raw = read("avatar") || "";
+  const avatar =
+    /^data:image\/(?:png|webp|jpeg);base64,[a-zA-Z0-9+/]+={0,2}$/.test(raw)
+      ? raw
+      : "";
+  return { key, nickname, avatar };
 }
 export function usePreferences(email = "") {
   const { i18n } = useTranslation();
@@ -86,12 +81,10 @@ export function usePreferences(email = "") {
   }, [visible]);
   const name = user.nickname.trim() || email.split("@")[0] || "OneBridge";
   const initials = Array.from(
-    user.initial.trim() ||
-      name
-        .split(/[\s._-]+/)
-        .map((x) => x[0])
-        .join("") ||
-      name,
+    name
+      .split(/[\s._-]+/)
+      .map((x) => x[0])
+      .join("") || name,
   )
     .slice(0, 2)
     .join("")
@@ -109,9 +102,12 @@ export function usePreferences(email = "") {
       i18n.language in languages
         ? (i18n.language as keyof typeof languages)
         : ("en" as const),
-    setUser(field: "nickname" | "color" | "initial", value: string) {
-      localStorage.setItem(user.key + "." + field, value);
-      update((prev) => ({ ...prev, [field]: value }));
+    setUser(field: "nickname" | "avatar", value: string) {
+      if (value) localStorage.setItem(user.key + "." + field, value);
+      else localStorage.removeItem(user.key + "." + field);
+      update((prev) =>
+        prev.key === user.key ? { ...prev, [field]: value } : prev,
+      );
     },
     setTheme(value: Mode) {
       localStorage.setItem("onebridge.themeMode", value);

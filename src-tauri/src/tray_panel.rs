@@ -28,6 +28,9 @@ const HIDE_EVENT: &str = "tray-panel-hide";
 /// 托盘状态变了（切换、额度、问题区），面板重新取数据。
 const CHANGED_EVENT: &str = "tray-panel-changed";
 
+#[cfg(target_os = "macos")]
+const MAIN_WIDTH: f64 = 268.0;
+#[cfg(not(target_os = "macos"))]
 const MAIN_WIDTH: f64 = 320.0;
 const SUB_WIDTH: f64 = 300.0;
 /// 面板离托盘图标的距离、离屏幕边缘至少留的距离（逻辑像素）。

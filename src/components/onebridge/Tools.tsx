@@ -2,26 +2,22 @@ import {
   ArrowRight,
   CheckCircle2,
   ChevronDown,
-  Cpu,
   FileCode2,
-  LayoutGrid,
   Stethoscope,
-  SquareTerminal,
   Zap,
 } from "lucide-react";
 import * as Select from "@radix-ui/react-select";
-import {
-  tools,
-  names,
-  price,
-  type Desktop,
-  type Tool,
-} from "../OneBridgeExperience";
-const icons = {
-  claude_code: SquareTerminal,
-  codex_cli: Cpu,
-  workbuddy: LayoutGrid,
-};
+import { tools, names, type Desktop, type Tool } from "../OneBridgeExperience";
+import { ToolIcon } from "./ToolIcon";
+
+function capability(id: string, t: Desktop["t"]) {
+  if (/^claude-(opus|fable)-/.test(id) || id === "gpt-6.3-astra")
+    return t("旗舰推理", "Advanced reasoning");
+  if (/^claude-haiku-/.test(id) || id === "gpt-6.2-sol")
+    return t("高性价比", "Best value");
+  if (/^claude-sonnet-/.test(id)) return t("日常主力", "Everyday");
+}
+
 export const installs = {
   claude_code: "npm install -g @anthropic-ai/claude-code",
   codex_cli: "npm install -g @openai/codex",
@@ -30,8 +26,8 @@ export const installs = {
 
 function ToolCard({ d, tool }: { d: Desktop; tool: Tool }) {
   const { t, busy } = d;
-  const Icon = icons[tool],
-    model = d.selected(tool),
+  const model = d.selected(tool),
+    tag = model && capability(model.model_id, t),
     connected = d.connected(tool),
     installed = d.installed[tool];
   const label = t("默认模型", "Default model");
@@ -53,8 +49,8 @@ function ToolCard({ d, tool }: { d: Desktop; tool: Tool }) {
     <article className="v-card v-tool" aria-label={names[tool]}>
       <div className="v-between v-tool-head">
         <div className="v-tool-info">
-          <div className={"v-icon " + tool}>
-            <Icon size={20} />
+          <div className="v-icon">
+            <ToolIcon tool={tool} />
           </div>
           <div>
             <div className="v-row">
@@ -174,14 +170,7 @@ function ToolCard({ d, tool }: { d: Desktop; tool: Tool }) {
               </Select.Content>
             </Select.Portal>
           </Select.Root>
-          {model && (
-            <span className="v-rates">
-              {t("入", "In")} {price(model.input_price_cny)} ·{" "}
-              {t("缓", "Cache")} {price(model.cache_read_price_cny)} ·{" "}
-              {t("出", "Out")} {price(model.output_price_cny)}{" "}
-              <small>/1M</small>
-            </span>
-          )}
+          {tag && <span className="ob-capability">{tag}</span>}
         </div>
         <div className="v-file">
           <code title={d.path(tool)}>{d.path(tool)}</code>
@@ -201,23 +190,8 @@ function ToolCard({ d, tool }: { d: Desktop; tool: Tool }) {
 export function Tools({ d }: { d: Desktop }) {
   const { t, catalog } = d;
   const all = d.count === 3;
-  const cents = d.session.summary?.available_units;
   return (
     <>
-      {d.signed && cents != null && BigInt(cents) < 100000000n && (
-        <div className="v-warning">
-          {t(
-            "余额偏低，请及时充值以免影响使用。",
-            "Low balance. Top up to continue using your tools.",
-          )}
-          <button
-            className="v-link"
-            onClick={() => d.open({ kind: "recharge" })}
-          >
-            {t("扫码充值", "Top up")}
-          </button>
-        </div>
-      )}
       <div className="v-card v-bar v-between">
         <div>
           <div className="v-row">

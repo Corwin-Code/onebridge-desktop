@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { subscribeWindowFocus } from "./windowActivity";
 
 export type PublicModel = {
@@ -30,7 +30,7 @@ export function createCatalogReader(
 ) {
   let catalog: Catalog | null | undefined;
   let tag: string | undefined;
-  let pending: Promise<void> | undefined;
+  let pending: Promise<boolean> | undefined;
   let last = 0,
     watching = false,
     queued = false;
@@ -38,6 +38,15 @@ export function createCatalogReader(
     timer: number | undefined,
     offFocus: (() => void) | undefined;
   const listeners = new Set<Listener>();
+  // An offline refresh keeps the last usable catalog. Report reachability
+  // separately so neither a stale catalog nor a 304 hides a network transition.
+  const connections = new Set<(ok: boolean) => void>();
+  function onConnection(report: (ok: boolean) => void) {
+    connections.add(report);
+    return () => {
+      connections.delete(report);
+    };
+  }
   function publish(value: Catalog | null) {
     catalog = value;
     for (const listener of listeners) listener();
@@ -86,20 +95,27 @@ export function createCatalogReader(
         publish(next);
       }
       last = Date.now();
+      return true;
     } catch {
       if (!catalog) publish(null);
+      return false;
     }
   }
-  function refresh(): Promise<void> {
+  function refresh(): Promise<boolean> {
     if (!pending)
-      pending = fetchOnce().finally(() => {
-        pending = undefined;
-        if (queued) {
-          queued = false;
-          return refresh();
-        }
-        void observe();
-      });
+      pending = fetchOnce()
+        .then((ok) => {
+          for (const report of connections) report(ok);
+          return ok;
+        })
+        .finally(() => {
+          pending = undefined;
+          if (queued) {
+            queued = false;
+            return refresh();
+          }
+          void observe();
+        });
     return pending;
   }
   function subscribe(listener: Listener) {
@@ -121,7 +137,7 @@ export function createCatalogReader(
       }
     };
   }
-  return { refresh, subscribe, snapshot: () => catalog };
+  return { refresh, subscribe, onConnection, snapshot: () => catalog };
 }
 
 const reader = createCatalogReader(
@@ -135,6 +151,7 @@ const reader = createCatalogReader(
     }),
 );
 export const refreshModels = reader.refresh;
-export function usePublicCatalog() {
+export function usePublicCatalog(report?: (ok: boolean) => void) {
+  useEffect(() => report && reader.onConnection(report), [report]);
   return useSyncExternalStore(reader.subscribe, reader.snapshot);
 }
