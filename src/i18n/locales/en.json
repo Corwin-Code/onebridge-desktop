@@ -3820,7 +3820,7 @@
       "resyncPartial": "{{count}} apps didn't fully sync: {{apps}}",
       "resyncSkillItem": "{{directory}}: {{error}}",
       "locationTitle": "Keep the master copies in",
-      "locationCcSwitch": "OneBridge folder",
+      "locationOneBridge": "OneBridge folder",
       "locationUnified": "Shared folder",
       "openFolder": "Open",
       "openFolderAria": "Open {{path}}",
@@ -4193,16 +4193,11 @@
     "error": "{{providerName}} check error: {{error}}"
   },
   "backgroundTask": {
-    "updateCheckFailed": {
-      "title": "Couldn't check for OneBridge updates",
-      "description": "At startup OneBridge contacts dl.ccswitch.io (with github.com as a fallback) to look for a new version, and this time it failed: {{detail}}. Nothing else is affected; if your network or firewall blocks it, you can ignore this."
-    },
     "modelsDevSyncFailed": {
       "title": "Couldn't sync model pricing",
       "description": "OneBridge periodically fetches model prices from models.dev to calculate usage costs, and this time it failed: {{detail}}. Nothing else is affected."
     },
     "networkError": "couldn't reach the server",
-    "mute": "Don't show again",
     "disableModelsDevSync": "Turn off auto sync",
     "modelsDevSyncDisabled": "Model pricing auto sync is off. You can turn it back on under Usage Statistics → Model Pricing.",
     "disableFailed": "Couldn't turn it off: {{error}}"
@@ -5232,7 +5227,7 @@
       "selectAll": "Select all",
       "selectNone": "Select none",
       "foundIn": "Found in: {{places}}",
-      "foundCcSwitch": "OneBridge folder",
+      "foundOneBridge": "OneBridge folder",
       "appsTitle": "Enable in these apps after importing",
       "appsHelpTitle": "Which apps are ticked by default",
       "appsHelp": "Apps listed under “Found in” are ticked and only enable the Skills found there; any other app you tick enables every imported Skill. Pi is decided by its folder, so it isn't listed.",

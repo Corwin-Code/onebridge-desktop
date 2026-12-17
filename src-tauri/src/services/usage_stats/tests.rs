@@ -4871,7 +4871,7 @@ fn test_range_filter_dedups_codex_request_model_alias() -> Result<(), AppError> 
             "0.10",
         )?;
         conn.execute(
-            "UPDATE proxy_request_logs SET request_model = 'ccswitch-live-alpha'
+            "UPDATE proxy_request_logs SET request_model = 'onebridge-live-alpha'
                  WHERE request_id = 'proxy'",
             [],
         )?;
@@ -4880,7 +4880,7 @@ fn test_range_filter_dedups_codex_request_model_alias() -> Result<(), AppError> 
             "session-alias",
             "codex",
             "_codex_session",
-            "ccswitch-live-alpha",
+            "onebridge-live-alpha",
             "codex_session",
             10_001,
             19_472,

@@ -88,12 +88,13 @@ export function resolveWhatsNewLanguage(language: string): WhatsNewLanguage {
     : "en";
 }
 
-/** 官网更新日志：不带版本是列表页。官网只有 zh / en / ja，繁中用简中页面 */
+/** 仅在用户点击更新说明时打开项目发布页。 */
 export function changelogUrl(
-  language: WhatsNewLanguage,
+  _language: WhatsNewLanguage,
   version?: string,
 ): string {
-  const siteLanguage = language === "zh-TW" ? "zh" : language;
-  const base = `https://ccswitch.io/${siteLanguage}/changelog`;
-  return version ? `${base}/${version}` : base;
+  const base = "https://github.com/Corwin-Code/onebridge-desktop/releases";
+  return version && /^\d+\.\d+\.\d+(?:[-+][\w.-]+)?$/.test(version)
+    ? `${base}/tag/v${version}`
+    : base;
 }

@@ -3820,7 +3820,7 @@
       "resyncPartial": "{{count}} Apps wurden nicht vollständig synchronisiert: {{apps}}",
       "resyncSkillItem": "{{directory}}: {{error}}",
       "locationTitle": "Masterkopien aufbewahren in",
-      "locationCcSwitch": "OneBridge-Ordner",
+      "locationOneBridge": "OneBridge-Ordner",
       "locationUnified": "Gemeinsamer Ordner",
       "openFolder": "Öffnen",
       "openFolderAria": "{{path}} öffnen",
@@ -4193,16 +4193,11 @@
     "error": "Fehler bei der Prüfung von {{providerName}}: {{error}}"
   },
   "backgroundTask": {
-    "updateCheckFailed": {
-      "title": "Suche nach OneBridge-Updates fehlgeschlagen",
-      "description": "Beim Start fragt OneBridge dl.ccswitch.io (ersatzweise github.com) nach einer neuen Version, diesmal ohne Erfolg: {{detail}}. Alles andere funktioniert weiter; blockiert dein Netzwerk oder deine Firewall die Anfrage, kannst du das ignorieren."
-    },
     "modelsDevSyncFailed": {
       "title": "Modellpreise konnten nicht synchronisiert werden",
       "description": "OneBridge lädt regelmäßig Modellpreise von models.dev, um Nutzungskosten zu berechnen, diesmal ohne Erfolg: {{detail}}. Alles andere funktioniert weiter."
     },
     "networkError": "Server nicht erreichbar",
-    "mute": "Nicht mehr anzeigen",
     "disableModelsDevSync": "Automatische Synchronisierung ausschalten",
     "modelsDevSyncDisabled": "Die automatische Synchronisierung der Modellpreise ist aus. Unter Nutzungsstatistik → Modellpreise kannst du sie wieder einschalten.",
     "disableFailed": "Ausschalten fehlgeschlagen: {{error}}"
@@ -5232,7 +5227,7 @@
       "selectAll": "Alle auswählen",
       "selectNone": "Keine auswählen",
       "foundIn": "Gefunden in: {{places}}",
-      "foundCcSwitch": "OneBridge-Ordner",
+      "foundOneBridge": "OneBridge-Ordner",
       "appsTitle": "Nach dem Import in diesen Apps aktivieren",
       "appsHelpTitle": "Welche Apps standardmäßig angehakt sind",
       "appsHelp": "Apps, die unter „Gefunden in“ aufgeführt sind, sind angehakt und aktivieren nur die dort gefundenen Skills; jede andere App, die Sie anhaken, aktiviert jeden importierten Skill. Pi wird anhand seines Ordners bestimmt und ist daher nicht aufgeführt.",

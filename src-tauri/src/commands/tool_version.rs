@@ -485,7 +485,7 @@ pub(super) static VERSION_RE: LazyLock<Regex> = LazyLock::new(|| {
 /// `/etc/bash.bashrc` 的 sudo 提示、nvm 的 `Using Node vX.Y.Z` 等）输出都在它前面，
 /// 解析时只看它之后的内容（#7347）。
 #[cfg_attr(not(windows), allow(dead_code))]
-const VERSION_PROBE_SENTINEL: &str = "__CCSWITCH_VERSION__";
+const VERSION_PROBE_SENTINEL: &str = "__ONEBRIDGE_VERSION__";
 
 /// 版本探测交给用户 shell 执行的命令：先打哨兵，再跑 `--version`。
 /// 不含单引号，可以直接嵌进外层 `'...'`。
@@ -743,21 +743,21 @@ mod tests {
 
         assert_eq!(
             version_probe_payload("claude"),
-            "echo __CCSWITCH_VERSION__; claude --version"
+            "echo __ONEBRIDGE_VERSION__; claude --version"
         );
-        let motd = "Welcome to Ubuntu 24.04.4 LTS\n__CCSWITCH_VERSION__\n2.1.270 (Claude Code)";
+        let motd = "Welcome to Ubuntu 24.04.4 LTS\n__ONEBRIDGE_VERSION__\n2.1.270 (Claude Code)";
         assert_eq!(after_version_sentinel(motd), "2.1.270 (Claude Code)");
         assert_eq!(
-            after_version_sentinel("__CCSWITCH_VERSION__\nwarn\n__CCSWITCH_VERSION__\n1.2.3"),
+            after_version_sentinel("__ONEBRIDGE_VERSION__\nwarn\n__ONEBRIDGE_VERSION__\n1.2.3"),
             "1.2.3"
         );
         assert_eq!(
             after_version_sentinel(
-                "\x1b]1337;RemoteHost=u@198.51.100.23\x07__CCSWITCH_VERSION__\n0.154.0"
+                "\x1b]1337;RemoteHost=u@198.51.100.23\x07__ONEBRIDGE_VERSION__\n0.154.0"
             ),
             "0.154.0"
         );
-        assert_eq!(after_version_sentinel("__CCSWITCH_VERSION__\n"), "");
+        assert_eq!(after_version_sentinel("__ONEBRIDGE_VERSION__\n"), "");
         assert_eq!(
             after_version_sentinel("sh: 1: bad: not found"),
             "sh: 1: bad: not found"

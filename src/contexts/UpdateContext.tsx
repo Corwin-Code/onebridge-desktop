@@ -11,7 +11,6 @@ import type { ReadyUpdate, UpdateInfo } from "../lib/updater";
 import { UPDATE_READY_EVENT, checkForUpdate } from "../lib/updater";
 import { settingsApi } from "../lib/api/settings";
 import { extractErrorMessage } from "../utils/errorUtils";
-import { notifyBackgroundTaskFailed } from "../lib/backgroundTaskNotice";
 
 interface UpdateContextValue {
   // 更新状态
@@ -46,7 +45,7 @@ interface UpdateContextValue {
 const UpdateContext = createContext<UpdateContextValue | undefined>(undefined);
 
 export function UpdateProvider({ children }: { children: React.ReactNode }) {
-  const DISMISSED_VERSION_KEY = "ccswitch:update:dismissedVersion";
+  const DISMISSED_VERSION_KEY = "onebridge:update:dismissedVersion";
 
   const [hasUpdate, setHasUpdate] = useState(false);
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
@@ -65,7 +64,6 @@ export function UpdateProvider({ children }: { children: React.ReactNode }) {
   const [readyUpdate, setReadyUpdate] = useState<ReadyUpdate | null>(null);
   const [autoUpdateSupported, setAutoUpdateSupported] = useState(false);
   const [routingInUse, setRoutingInUse] = useState(false);
-  const [autoUpdateEnabled, setAutoUpdateEnabled] = useState(false);
   const [backendDownloading, setBackendDownloading] = useState(false);
   const [downloadRequested, setDownloadRequested] = useState(false);
 
@@ -73,7 +71,6 @@ export function UpdateProvider({ children }: { children: React.ReactNode }) {
     try {
       const status = await settingsApi.getAutoUpdateStatus();
       setAutoUpdateSupported(status.supported);
-      setAutoUpdateEnabled(status.enabled);
       setBackendDownloading(status.downloading);
       setReadyUpdate(status.ready);
       setRoutingInUse(status.routingInUse);
@@ -94,7 +91,6 @@ export function UpdateProvider({ children }: { children: React.ReactNode }) {
     } finally {
       downloadInFlightRef.current = false;
       setDownloadRequested(false);
-      // 后台循环可能正好也在下（这次调用会立即返回），以后端的下载状态为准
       await refreshAutoUpdate();
     }
   }, [refreshAutoUpdate]);
@@ -158,52 +154,6 @@ export function UpdateProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  // 后台下好了新版本，但启动时那次检查没看到（应用开着期间才发版）：补查一次，
-  // 让更新说明跟上。每个下好的版本只补查一次：安装提示每 5 秒轮询一次状态，
-  // 离线时补查会一直失败，不能跟着轮询反复联网。
-  const readyVersion = readyUpdate?.version;
-  const recheckedVersionRef = useRef<string | null>(null);
-  useEffect(() => {
-    if (
-      readyVersion &&
-      updateInfo?.availableVersion !== readyVersion &&
-      recheckedVersionRef.current !== readyVersion
-    ) {
-      recheckedVersionRef.current = readyVersion;
-      checkUpdate().catch((err) =>
-        notifyBackgroundTaskFailed("updateCheck", err),
-      );
-    }
-  }, [readyVersion, updateInfo?.availableVersion, checkUpdate]);
-
-  // 启动检查发现了新版本、开关开着：马上让后端下载。后端自己的循环要等启动 60 秒后才查，
-  // 这段时间关于页只有「更新到 vX」，看上去像开关没生效。每个版本只主动触发一次，
-  // 下载失败交给后台循环重试，不跟着重渲染反复联网。
-  // 开发构建不主动下（和后端循环一样）：dev 与正式版共用 settings.json，dev 二进制也装不了。
-  const availableVersion = updateInfo?.availableVersion;
-  const kickedVersionRef = useRef<string | null>(null);
-  useEffect(() => {
-    if (
-      !import.meta.env.DEV &&
-      availableVersion &&
-      autoUpdateEnabled &&
-      autoUpdateSupported &&
-      !readyVersion &&
-      !backendDownloading &&
-      kickedVersionRef.current !== availableVersion
-    ) {
-      kickedVersionRef.current = availableVersion;
-      void startAutoDownload();
-    }
-  }, [
-    availableVersion,
-    autoUpdateEnabled,
-    autoUpdateSupported,
-    readyVersion,
-    backendDownloading,
-    startAutoDownload,
-  ]);
-
   const dismissUpdate = useCallback(() => {
     setIsDismissed(true);
     if (updateInfo?.availableVersion) {
@@ -216,20 +166,7 @@ export function UpdateProvider({ children }: { children: React.ReactNode }) {
     localStorage.removeItem(DISMISSED_VERSION_KEY);
   }, []);
 
-  // 应用启动时自动检查更新
-  useEffect(() => {
-    // 延迟1秒后检查，避免影响启动体验
-    const timer = setTimeout(() => {
-      checkUpdate().catch((err) =>
-        notifyBackgroundTaskFailed("updateCheck", err),
-      );
-    }, 1000);
-
-    return () => clearTimeout(timer);
-  }, [checkUpdate]);
-
-  // 后端手里有下好的包，就算有更新：离线、或主窗口重建后联网检查还没成功，
-  // 侧栏红点和关于页的安装按钮也要在（安装命令离线时会直接装缓存的包）
+  // 恢复内存中手动下载的版本，不触发联网检查。
   const effectiveUpdateInfo: UpdateInfo | null =
     updateInfo ??
     (readyUpdate

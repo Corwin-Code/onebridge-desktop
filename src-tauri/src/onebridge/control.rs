@@ -1,7 +1,7 @@
 mod catalog;
 pub(crate) mod login;
 use super::{
-    managed::{self, Tool},
+    managed::{self, workspace, Tool},
     vault,
 };
 use futures::StreamExt;
@@ -20,6 +20,39 @@ static CHALLENGE: Mutex<Option<String>> = Mutex::const_new(None);
 #[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
 pub(crate) enum Action {
     Local,
+    Workspace,
+    Environment,
+    SyncCodexMcp {
+        server_id: String,
+        enabled: bool,
+    },
+    Preview {
+        tool: Tool,
+        model: String,
+    },
+    Reveal {
+        tool: Tool,
+    },
+    UpdateModel {
+        tool: Tool,
+        model: String,
+        expected: String,
+    },
+    AddProvider {
+        tool: Tool,
+        name: String,
+        url: String,
+        key: String,
+        model: String,
+    },
+    SwitchRoute {
+        tool: Tool,
+        id: String,
+    },
+    RestoreSnapshot {
+        tool: Tool,
+        id: Uuid,
+    },
     Catalog {
         etag: Option<String>,
     },
@@ -122,6 +155,18 @@ fn store_session(data: &Value) -> Result<(), String> {
     } else {
         vault::remove(&format!("refresh-{slot}"))?
     }
+    let email = data["user"]["email"]
+        .as_str()
+        .map(str::to_owned)
+        .or_else(|| {
+            if data.get("user").is_none() {
+                vault::read("account-email").ok().flatten()
+            } else {
+                None
+            }
+        })
+        .unwrap_or_default();
+    vault::put("account-email", &email)?;
     vault::put("session-slot", slot)?;
     let prev = if slot == "a" { "b" } else { "a" };
     vault::remove(&format!("access-{prev}"))?;
@@ -326,7 +371,7 @@ pub(crate) async fn onebridge_action(
     // Public reads and the notification stream must never block login or
     // native configuration work. Neither request uses the credential vault.
     let _guard = match &request {
-        Action::Catalog { .. } | Action::WatchCatalog { .. } => None,
+        Action::Catalog { .. } | Action::WatchCatalog { .. } | Action::Environment => None,
         _ => Some(SERIAL.lock().await),
     };
     match request {
@@ -370,12 +415,69 @@ pub(crate) async fn onebridge_action(
                 .map_err(|e| e.reason)?;
             login::finish(reply).await
         }
+        Action::SyncCodexMcp { server_id, enabled } => {
+            use tauri::Manager;
+            let change = workspace::CodexSync::prepare()?;
+            let result =
+                crate::commands::toggle_mcp_app(app.state(), server_id, "codex".into(), enabled)
+                    .await;
+            change.commit()?;
+            result.map_err(|_| "无法同步到本机配置")?;
+            Ok(Value::Null)
+        }
+        Action::Workspace => workspace::details(),
+        Action::Environment => tauri::async_runtime::spawn_blocking(workspace::environment)
+            .await
+            .map_err(|_| "无法读取本机工具版本".into()),
+        Action::Preview { tool, model } => workspace::preview(tool, &origin()?, &model),
+        Action::Reveal { tool } => workspace::reveal(tool),
+        Action::AddProvider {
+            tool,
+            name,
+            url,
+            key,
+            model,
+        } => workspace::add_provider(tool, name, url, key, model),
+        Action::SwitchRoute { tool, id } => workspace::switch(tool, &id),
+        Action::RestoreSnapshot { tool, id } => workspace::restore_snapshot(tool, id),
+        Action::UpdateModel {
+            tool,
+            model,
+            expected,
+        } => {
+            let api = Api::new()?;
+            let profile = api
+                .call(Method::GET, "/api/v1/client/profile", None, None)
+                .await?;
+            validate_takeover(&profile, tool, &model)?;
+            let pass = managed::password()?;
+            let journal = workspace::prepare_replace(tool, &expected, &model, &api.base, &pass)?;
+            let key = managed::actual_key(&journal, tool)?;
+            workspace::replace(
+                tool,
+                journal,
+                managed::BoundProvider {
+                    origin: &api.base,
+                    model: &model,
+                    key: &key,
+                    binding_id: &expected,
+                },
+                &pass,
+            )?;
+            Ok(Value::Null)
+        }
         Action::Local => {
             let gateway = origin().ok();
+            let slot = vault::read("session-slot");
+            let ready = slot.is_ok();
+            let signed_in = slot.ok().flatten().is_some();
             Ok(json!({
                 "configured": gateway.is_some(),
                 "origin": gateway,
-                "signed_in": vault::read("session-slot")?.is_some(),
+                "signed_in":signed_in,
+                "keychain":ready,
+                "device_name":workspace::device_name(),
+                "email": if signed_in{vault::read("account-email")?}else{None},
                 "requires_2fa": CHALLENGE.lock().await.is_some(),
                 "claude_code": managed::local(Tool::ClaudeCode),
                 "codex_cli": managed::local(Tool::CodexCli),
@@ -385,6 +487,7 @@ pub(crate) async fn onebridge_action(
         Action::Logout => {
             for name in [
                 "session-slot",
+                "account-email",
                 "access-a",
                 "access-b",
                 "refresh-a",
@@ -524,9 +627,6 @@ pub(crate) async fn onebridge_action(
             let api = Api::new()?;
             let folder = managed::root();
             let pass = managed::password()?;
-            if managed::read(&folder, tool, &pass)?.is_some() {
-                return Err("请先恢复当前工具".into());
-            }
             if expected
                 .as_deref()
                 .is_some_and(|id| Uuid::parse_str(id).is_err())
@@ -537,6 +637,14 @@ pub(crate) async fn onebridge_action(
                 .call(Method::GET, "/api/v1/client/profile", None, None)
                 .await?;
             validate_takeover(&profile, tool, &model)?;
+            let replacing = if managed::read(&folder, tool, &pass)?.is_some() {
+                let id = expected.as_deref().ok_or("请先恢复当前工具")?;
+                Some(workspace::prepare_replace(
+                    tool, id, &model, &api.base, &pass,
+                )?)
+            } else {
+                None
+            };
             let (record, operation) = bind_op(&folder, tool, &expected)?;
             let mut body = json!({
                 "installation_id": managed::installation()?, "tool": tool.name(), "label": "OneBridge Desktop"
@@ -571,7 +679,13 @@ pub(crate) async fn onebridge_action(
                 model: &model,
                 binding_id: id,
             };
-            if let Err(error) = managed::install(&folder, &tool.path(), tool, provider, &pass) {
+            if let Some(previous) = replacing {
+                // Keep the idempotency record if writing the rotated key fails.
+                // Retrying the operation must recover the same server binding.
+                workspace::replace(tool, previous, provider, &pass)?;
+            } else if let Err(error) =
+                managed::install(&folder, &tool.path(), tool, provider, &pass)
+            {
                 if api
                     .call(
                         Method::DELETE,
@@ -593,6 +707,7 @@ pub(crate) async fn onebridge_action(
             let folder = managed::root();
             let journal =
                 managed::read(&folder, tool, &managed::password()?)?.ok_or("此工具没有恢复记录")?;
+            workspace::before_restore(tool, &journal, &managed::password()?)?;
             managed::restore(&journal)?;
             let revoked = match Api::new() {
                 Ok(api) => api

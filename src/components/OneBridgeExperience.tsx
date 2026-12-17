@@ -1,693 +1,505 @@
-import i18n from "@/i18n";
-import { refreshModels, usePublicCatalog } from "@/lib/onebridgeCatalog";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useCallback, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { QRCodeSVG } from "qrcode.react";
-import App from "../App";
-import { OneBridgeLogin } from "./OneBridgeLogin";
-import { useTheme } from "./theme-provider";
-import { settingsApi } from "../lib/api/settings";
 
-type Tool = "claude_code" | "codex_cli" | "workbuddy";
-interface Local {
+import { settingsApi } from "@/lib/api/settings";
+import { refreshModels, usePublicCatalog } from "@/lib/onebridgeCatalog";
+import { subscribeWindowFocus } from "@/lib/windowActivity";
+
+export const tools = ["claude_code", "codex_cli", "workbuddy"] as const;
+export type Tool = (typeof tools)[number];
+export const names = {
+  claude_code: "Claude Code",
+  codex_cli: "Codex (CLI / Desktop)",
+  workbuddy: "WorkBuddy",
+};
+export const compact = { ...names, codex_cli: "Codex" };
+export const appId = {
+  claude_code: "claude",
+  codex_cli: "codex",
+  workbuddy: "workbuddy",
+} as const;
+const paths = {
+  claude_code: "~/.claude/settings.json",
+  codex_cli: "~/.codex/config.toml",
+  workbuddy: "~/.workbuddy/models.json",
+};
+type Device = {
+  binding_id: string;
+  installation_id: string;
+  tool: Tool;
+  status: string;
+  label?: string;
+  last_used_at?: string;
+};
+type Local = {
   configured: boolean;
   signed_in: boolean;
   requires_2fa?: boolean;
   origin?: string;
-  claude_code: { installed: boolean; managed: boolean; config_path?: string };
-  workbuddy?: { installed: boolean; managed: boolean; config_path?: string };
-  codex_cli: { installed: boolean; managed: boolean; config_path?: string };
-}
-interface Profile {
-  capabilities: string[];
-  topup_products: {
+  device_name?: string;
+  email?: string;
+  keychain?: boolean;
+} & Partial<
+  Record<Tool, { managed: boolean; installed: boolean; config_path?: string }>
+>;
+export type Snapshot = {
+  id: string;
+  tool: Tool;
+  created: string;
+  reason: string;
+  route: string;
+  model?: string;
+};
+type Workspace = Partial<
+  Record<
+    Tool,
+    {
+      short_path?: string;
+      binding?: string;
+      masked?: string;
+      conflict?: boolean;
+      model?: string;
+      route?: string;
+    }
+  >
+> & {
+  installation?: string;
+  providers?: Array<{
+    id: string;
+    tool: Tool;
+    name: string;
+    url: string;
+    model: string;
+  }>;
+  snapshots?: Snapshot[];
+};
+type Profile = {
+  contract_version: string;
+  routes: Array<{ tool: Tool; model: string }>;
+  topup_products?: Array<{
     product_id: string;
     amount_cny_fen: string;
     methods: string[];
-  }[];
-}
-interface Summary {
+  }>;
+  capabilities?: string[];
+};
+type Summary = {
   available_units: string;
-  held_units: string;
   today_spent_units?: string;
   cache_savings_units?: string;
-  recent_usage: {
+  recent_usage?: Array<{
     request_id: string;
+    tool: Tool;
     model: string;
+    occurred_at: string;
     state: string;
     charged_units?: string;
     input_tokens?: number;
     output_tokens?: number;
     cache_read_tokens?: number;
     cache_creation_tokens?: number;
-    ttft_ms?: number;
-  }[];
-}
-interface Binding {
-  binding_id: string;
-  tool: Tool;
-  status: string;
-  label?: string;
-  installation_id: string;
-}
-interface Order {
-  order_id: string;
-  state: string;
-}
-interface Checkout {
-  operation: string;
-  product: string;
-  method: string;
-  id?: string;
-}
-const modeKey = "onebridge.experienceMode",
-  orderKey = "onebridge.pendingOrder";
-const tools: Tool[] = ["claude_code", "codex_cli", "workbuddy"];
-function label(tool: Tool) {
-  if (tool === "workbuddy") return "WorkBuddy";
-  return tool === "codex_cli" ? i18n.t("onebridge.codexShared") : "Claude Code";
-}
-function ThemeControl() {
-  const { theme, setTheme } = useTheme();
-  const choices = {
-    system: "settings.themeSystem",
-    light: "onebridge.themeLight",
-    dark: "onebridge.themeDark",
-  } as const;
-  return (
-    <div
-      role="group"
-      aria-label={i18n.t("settings.theme")}
-      className="inline-flex items-center rounded-md border p-0.5"
-    >
-      {(Object.keys(choices) as (keyof typeof choices)[]).map((value) => (
-        <button
-          key={value}
-          type="button"
-          aria-pressed={theme === value}
-          className="rounded px-2 py-1 text-xs aria-pressed:bg-muted aria-pressed:font-semibold"
-          onClick={() => setTheme(value)}
-        >
-          {i18n.t(choices[value])}
-        </button>
-      ))}
-    </div>
-  );
-}
-const orderStates = (): Record<string, string> => ({
-  waiting_confirmation: i18n.t("onebridge.waiting"),
-  paid_pending_credit: i18n.t("onebridge.pendingCredit"),
-  credited: i18n.t("onebridge.credited"),
-  expired: i18n.t("onebridge.expired"),
-  cancelled: i18n.t("onebridge.cancelled"),
-  partially_refunded: i18n.t("onebridge.partRefund"),
-  refunded: i18n.t("onebridge.refunded"),
-  review: i18n.t("onebridge.review"),
-  refund_pending: i18n.t("onebridge.pendingRefund"),
-});
-const request = <T,>(action: string, fields: object = {}) =>
+  }>;
+};
+type Session = { profile?: Profile; summary?: Summary; devices?: Device[] };
+export type Page =
+  | "tools"
+  | "billing"
+  | "security"
+  | "providers"
+  | "extensions";
+export type Overlay =
+  | { kind: "login"; connect?: Tool[] }
+  | { kind: "config"; tool: Tool }
+  | { kind: "recharge" | "account" | "help" }
+  | { kind: "provider"; tool: Tool }
+  | { kind: "mcp" | "prompt" }
+  | {
+      kind: "confirm";
+      title: string;
+      body: string;
+      label: string;
+      accept: () => Promise<void>;
+    };
+
+export const call = <T,>(action: string, fields: object = {}) =>
   invoke<T>("onebridge_action", { request: { action, ...fields } });
-export function formatUnits(s?: string | null) {
-  if (s == null || !/^\d+$/.test(s)) return i18n.t("onebridge.unknown");
-  const n = BigInt(s);
+export function formatUnits(
+  raw?: string | null,
+  display: "exact" | "balance" | "micro" = "exact",
+) {
+  if (raw == null || !/^\d+$/.test(raw)) return "—";
+  const units = BigInt(raw);
+  const digits =
+    display === "exact" ? 8 : display === "micro" && units < 1000000n ? 4 : 2;
+  const divisor = 10n ** BigInt(8 - digits);
+  const rounded = (units + divisor / 2n) / divisor;
+  if (display === "micro" && units > 0n && rounded === 0n) return "< ¥0.0001";
+  const str = rounded.toString().padStart(digits + 1, "0");
   return (
     "¥" +
-    n / 100000000n +
+    str.slice(0, -digits) +
     "." +
-    (n % 100000000n)
-      .toString()
-      .padStart(8, "0")
-      .replace(/0+$/, "")
-      .padEnd(2, "0")
+    str.slice(-digits).replace(/0+$/, "").padEnd(2, "0")
   );
 }
-function pendingOrder(): Checkout | null {
-  try {
-    return JSON.parse(localStorage.getItem(orderKey) ?? "null");
-  } catch {
-    return null;
-  }
-}
-
-export default function OneBridgeExperience() {
-  useTranslation();
-  const [pro, setPro] = useState(
-    () => localStorage.getItem(modeKey) === "professional",
-  );
-  const [seenPro, setSeenPro] = useState(pro);
-  function change(value: boolean) {
-    setPro(value);
-    if (value) setSeenPro(true);
-    localStorage.setItem(modeKey, value ? "professional" : "simple");
-  }
+export function price(p: string) {
   return (
-    <>
-      {seenPro && (
-        <div className={pro ? "flex h-full flex-col" : "hidden"}>
-          {pro && (
-            <header
-              data-tauri-drag-region
-              className="flex shrink-0 items-center justify-end gap-3 border-b px-4 py-1"
-            >
-              <ThemeControl />
-              <button
-                type="button"
-                className="rounded border px-3 py-1 text-sm"
-                onClick={() => change(false)}
-              >
-                {i18n.t("onebridge.simple")}
-              </button>
-            </header>
-          )}
-          <div className="min-h-0 flex-1 [&>.h-screen]:h-full">
-            <App />
-          </div>
-        </div>
-      )}
-      {!pro && <Simple onPro={() => change(true)} />}
-    </>
+    "¥" +
+    Number(p).toLocaleString("en-US", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 8,
+      useGrouping: false,
+    })
   );
 }
-export function Simple({ onPro }: { onPro: () => void }) {
-  const [local, setLocal] = useState<Local>(),
-    [profile, setProfile] = useState<Profile>(),
-    [summary, setSummary] = useState<Summary>(),
-    [bindings, setBindings] = useState<Binding[]>([]);
-  const [error, setError] = useState(""),
-    [notice, setNotice] = useState(""),
-    [busy, setBusy] = useState(false),
-    [refresh, setRefresh] = useState(0);
-  const [models, setModels] = useState<Partial<Record<Tool, string>>>({});
-  const [checkout, setCheckout] = useState<Checkout | null>(pendingOrder),
-    [qr, setQr] = useState(""),
-    [order, setOrder] = useState<Order>();
-  const [rotate, setRotate] = useState<Partial<Record<Tool, string>>>({});
-  const [toolResults, setToolResults] = useState<Partial<Record<Tool, string>>>(
-    {},
+export function useCopy() {
+  const { i18n } = useTranslation();
+  const en = i18n.language.startsWith("en");
+  return (zh: string, english: string) => (en ? english : zh);
+}
+export function friendlyError(e: unknown) {
+  const msg = e instanceof Error ? e.message : String(e);
+  // Native errors may contain paths, server diagnostics or sensitive material.
+  if (
+    /^(?:请|配置|本机|当前|系统|暂|未找到|快照|设备|连接|模型|此|无法|输入|验证码|登录|该|所选)[\u3400-\u9fff，。！、 ]{1,64}$/u.test(
+      msg,
+    )
+  )
+    return msg;
+  return "操作未完成，请检查网络或本机配置后重试";
+}
+export function useDesktop() {
+  const t = useCopy();
+  const [page, navigate] = useState<Page>("tools");
+  const [pro, setProfessional] = useState(
+    () => localStorage.getItem("onebridge.experienceMode") === "professional",
   );
+  const [modal, open] = useState<Overlay | null>(null);
+  const [message, notify] = useState("");
+  const [local, setLocal] = useState<Local>();
+  const [workspace, setWorkspace] = useState<Workspace>({});
+  const [versions, setVersions] = useState<Partial<Record<Tool, string>>>({});
+  const [session, setSession] = useState<Session>({});
+  const [picks, pick] = useState<Partial<Record<Tool, string>>>({});
+  const [latency, setLatency] = useState<Partial<Record<Tool, number>>>({});
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const lock = useRef(false),
+    generation = useRef(0);
   const catalog = usePublicCatalog();
-  const forTool = (tool: Tool) =>
-    catalog?.items.filter((m) => m.tools.includes(tool)) ?? [];
-  const selectedModel = (tool: Tool) => {
-    const items = forTool(tool);
-    return (items.find((m) => m.model_id === models[tool]) ?? items[0])
-      ?.model_id;
+  const signed = !!local?.signed_in;
+  const models = (tool: Tool) =>
+    (catalog?.items ?? []).filter((m) => m.tools.includes(tool));
+  const selected = (tool: Tool) => {
+    const list = models(tool);
+    const id = picks[tool] ?? workspace[tool]?.model;
+    return list.find((m) => m.model_id === id) ?? list[0];
   };
-  async function connect(tool: Tool, allowRotation: boolean) {
-    const model = selectedModel(tool);
-    if (!model || local?.[tool]?.managed) return;
+  const path = (tool: Tool) =>
+    workspace[tool]?.short_path ?? local?.[tool]?.config_path ?? paths[tool];
+  const managed = (tool: Tool) => !!local?.[tool]?.managed;
+  const devices = (session.devices ?? []).filter((b) => b.status === "active");
+  const binding = (tool: Tool) =>
+    devices.find(
+      (b) =>
+        b.tool === tool &&
+        (b.binding_id === workspace[tool]?.binding ||
+          b.installation_id === workspace.installation),
+    );
+  const connected = (tool: Tool) =>
+    managed(tool) &&
+    !workspace[tool]?.conflict &&
+    (!signed || !session.devices || !!binding(tool));
+  const count = tools.filter(connected).length;
+  const refresh = useCallback(async () => {
+    const seq = ++generation.current;
+    const valid = () => seq === generation.current;
     try {
-      await request("takeover", {
-        tool,
-        model,
-        expected: allowRotation ? (rotate[tool] ?? null) : null,
-      });
-    } catch (e) {
-      void refreshModels();
-      throw e;
-    }
-    setToolResults((previous) => ({
-      ...previous,
-      [tool]: i18n.t(
-        tool === "codex_cli" ? "onebridge.restartCodex" : "onebridge.installed",
-      ),
-    }));
-  }
-  async function connectAll() {
-    for (const tool of tools) {
-      if (local?.[tool]?.managed) continue;
-      if (!selectedModel(tool)) {
-        setToolResults((previous) => ({
-          ...previous,
-          [tool]: i18n.t("onebridge.noRoute"),
-        }));
-        continue;
+      const next = await call<Local>("local");
+      if (!valid()) return;
+      setLocal(next);
+      if (!next.signed_in) setSession({});
+      const [ws, remote] = await Promise.allSettled([
+        call<Workspace>("workspace"),
+        next.signed_in
+          ? Promise.all([
+              call<Profile>("profile"),
+              call<Summary>("summary"),
+              call<{ items: Device[] }>("bindings"),
+            ])
+          : Promise.resolve(undefined),
+      ]);
+      if (!valid()) return;
+      if (ws.status === "fulfilled") setWorkspace(ws.value ?? {});
+      if (remote.status === "fulfilled" && remote.value) {
+        const [profile, summary, bindings] = remote.value;
+        setSession({ profile, summary, devices: bindings.items ?? [] });
       }
-      try {
-        await connect(tool, false);
-      } catch (e) {
-        setToolResults((previous) => ({ ...previous, [tool]: String(e) }));
-      }
-    }
-    reload();
-  }
-  const run = useCallback(async (fn: () => Promise<void>) => {
-    setError("");
-    setNotice("");
-    setBusy(true);
-    try {
-      await fn();
+      const failed = [ws, remote].find((v) => v.status === "rejected");
+      setError(
+        failed?.status === "rejected" ? friendlyError(failed.reason) : "",
+      );
     } catch (e) {
-      setError(String(e));
-    } finally {
-      setBusy(false);
+      if (valid()) setError(friendlyError(e));
     }
   }, []);
-  const reload = useCallback(() => setRefresh((n) => n + 1), []);
+  const scan = useCallback(async () => {
+    const result = await call<Partial<Record<Tool, string>>>("environment");
+    setVersions(result ?? {});
+  }, []);
   useEffect(() => {
-    let current = true;
-    void (async () => {
-      try {
-        const info = await request<Local>("local");
-        if (!current) return;
-        setLocal(info);
-        if (!info.signed_in) {
-          setProfile(undefined);
-          setSummary(undefined);
-          setBindings([]);
-          return;
-        }
-        const p = await request<Profile>("profile");
-        const s = await request<Summary>("summary");
-        const b = await request<{ items: Binding[] }>("bindings");
-        if (current) {
-          setProfile(p);
-          setSummary(s);
-          setBindings(b.items);
-        }
-      } catch (e) {
-        if (current) setError(String(e));
-      }
-    })();
+    void refresh();
+    void scan().catch(() => setVersions({}));
+    const off = subscribeWindowFocus(() => {
+      if (!lock.current) void refresh();
+    });
+
     return () => {
-      current = false;
+      generation.current++;
+      off();
     };
-  }, [refresh]);
-  function save(v: Checkout | null) {
-    setCheckout(v);
-    if (v) localStorage.setItem(orderKey, JSON.stringify(v));
-    else localStorage.removeItem(orderKey);
-  }
-  const orderFinished = (state?: string) =>
-    !!state &&
-    [
-      "credited",
-      "refunded",
-      "partially_refunded",
-      "cancelled",
-      "expired",
-    ].includes(state);
+  }, [refresh, scan]);
   useEffect(() => {
-    if (!local?.signed_in || !checkout?.id) return;
-    let active = true;
-    let timer: ReturnType<typeof setTimeout>;
-    const id = checkout.id;
-    const tick = async () => {
-      let delay = 1000;
-      try {
-        const status = await request<Order>("order_status", { id });
-        if (!active) return;
-        setOrder(status);
-        if (orderFinished(status.state)) {
-          setQr("");
-          reload();
-          return;
-        }
-      } catch (e) {
-        if (!active) return;
-        setError(String(e));
-        delay = 5000;
-      }
-      if (active) timer = setTimeout(tick, delay);
-    };
-    void tick();
-    return () => {
-      active = false;
-      clearTimeout(timer);
-    };
-  }, [checkout?.id, local?.signed_in]);
-  async function place(product: string, method: string) {
-    const op =
-      checkout && checkout.product === product && checkout.method === method
-        ? checkout
-        : { product, method, operation: crypto.randomUUID() };
-    save(op);
-    const created = await request<{ qr_payload: string; order: Order }>(
-      "order",
-      op.id ? { product, method, operation: op.operation } : op,
+    if (!message) return;
+    const timer = setTimeout(() => notify(""), 4200);
+    return () => clearTimeout(timer);
+  }, [message]);
+  function setPro(value: boolean) {
+    localStorage.setItem(
+      "onebridge.experienceMode",
+      value ? "professional" : "simple",
     );
-    setQr(created.qr_payload);
-    setOrder(created.order);
-    save({ ...op, id: created.order.order_id });
+    setProfessional(value);
+    if (!value && (page === "providers" || page === "extensions"))
+      navigate("tools");
   }
-  const btn =
-    "rounded-md border border-border px-3 py-2 text-sm hover:bg-muted disabled:opacity-50";
-  return (
-    <main className="h-screen overflow-auto bg-background text-foreground">
-      <div data-tauri-drag-region className="h-8" />
-      <div className="mx-auto max-w-4xl space-y-7 px-8 pb-10">
-        <header className="flex items-center justify-between">
-          <h1 className="text-2xl font-semibold">OneBridge</h1>
-          <nav className="flex flex-wrap items-center gap-3">
-            <ThemeControl />
-            <button
-              className={btn}
-              onClick={() =>
-                void settingsApi.openExternal(
-                  "https://github.com/Corwin-Code/onebridge-server/issues",
-                )
-              }
-            >
-              {i18n.t("onebridge.help")}
-            </button>
-            <button className={btn} onClick={onPro}>
-              {i18n.t("onebridge.pro")}
-            </button>
-          </nav>
-        </header>
-        {error && (
-          <p role="alert" className="rounded border px-3 py-2">
-            {error}
-          </p>
-        )}
-        {notice && <p role="status">{notice}</p>}
-        {local && !local.configured && <p>{i18n.t("onebridge.noGateway")}</p>}
-        {local?.configured && !local.signed_in && (
-          <OneBridgeLogin
-            requiresSecondFactor={!!local.requires_2fa}
-            onLogin={reload}
-          />
-        )}
-        <section className="space-y-3">
-          <h2 className="text-lg font-semibold">{i18n.t("onebridge.tools")}</h2>
-          {local?.signed_in && (
-            <button
-              type="button"
-              className={btn}
-              disabled={
-                busy ||
-                !tools.some(
-                  (tool) => !local?.[tool]?.managed && selectedModel(tool),
-                )
-              }
-              onClick={() => void run(connectAll)}
-            >
-              {i18n.t("onebridge.connectAll")}
-            </button>
-          )}
-          {tools.map((tool) => {
-            const routes = forTool(tool);
-            const model = selectedModel(tool);
-            const installed = local?.[tool];
-            return (
-              <article
-                key={tool}
-                className="flex flex-wrap items-center gap-3 rounded-lg border p-4"
-              >
-                <div className="mr-auto">
-                  <strong>{label(tool)}</strong>
-                  <p className="text-sm">
-                    {installed?.managed
-                      ? i18n.t("onebridge.managed")
-                      : installed?.installed
-                        ? i18n.t("onebridge.detected")
-                        : i18n.t("onebridge.notDetected")}
-                  </p>
-                  {installed?.config_path && (
-                    <code className="block break-all text-xs text-muted-foreground">
-                      {installed.config_path}
-                    </code>
-                  )}
-                  {toolResults[tool] && (
-                    <p role="status" className="text-sm">
-                      {installed?.config_path && (
-                        <code className="block break-all text-xs text-muted-foreground">
-                          {installed.config_path}
-                        </code>
-                      )}
-                      {toolResults[tool]}
-                    </p>
-                  )}
-                </div>
-                {routes.length > 0 && (
-                  <div
-                    className="flex flex-wrap gap-1.5"
-                    role="group"
-                    aria-label={label(tool) + " " + i18n.t("onebridge.model")}
-                  >
-                    {routes.map((r) => (
-                      <button
-                        type="button"
-                        key={r.model_id}
-                        aria-pressed={model === r.model_id}
-                        className="rounded-full border px-3 py-1 text-xs aria-pressed:border-teal-600 aria-pressed:bg-teal-50 aria-pressed:text-teal-700 focus-visible:ring-2 focus-visible:ring-teal-600"
-                        onClick={() =>
-                          setModels({ ...models, [tool]: r.model_id })
-                        }
-                      >
-                        {r.display_name}
-                      </button>
-                    ))}
-                  </div>
-                )}
-                {installed?.managed ? (
-                  <button
-                    className={btn}
-                    disabled={busy}
-                    onClick={() =>
-                      void run(async () => {
-                        const r = await request<{ revoked: boolean }>(
-                          "restore",
-                          { tool },
-                        );
-                        setToolResults((previous) => ({
-                          ...previous,
-                          [tool]: undefined,
-                        }));
-                        setNotice(
-                          r.revoked
-                            ? i18n.t("onebridge.restored")
-                            : i18n.t("onebridge.revokePending"),
-                        );
-                        reload();
-                      })
-                    }
-                  >
-                    {i18n.t("onebridge.restore")}
-                  </button>
-                ) : (
-                  <button
-                    className={btn}
-                    disabled={busy || !model}
-                    onClick={() =>
-                      void run(async () => {
-                        await connect(tool, true);
-                        reload();
-                      })
-                    }
-                  >
-                    {i18n.t("onebridge.takeover")}
-                  </button>
-                )}
-              </article>
-            );
-          })}
-        </section>
-        {summary && (
-          <section className="space-y-3">
-            <h2 className="text-lg font-semibold">
-              {i18n.t("onebridge.wallet")}
-            </h2>
-            <dl className="grid grid-cols-4 gap-4">
-              {[
-                [i18n.t("onebridge.available"), summary.available_units],
-                [i18n.t("onebridge.held"), summary.held_units],
-                [i18n.t("onebridge.spent"), summary.today_spent_units],
-                [i18n.t("onebridge.savings"), summary.cache_savings_units],
-              ].map(([label, value]) => (
-                <div key={label}>
-                  <dt className="text-sm">{label}</dt>
-                  <dd className="font-mono">{formatUnits(value)}</dd>
-                </div>
-              ))}
-            </dl>
-            {profile?.capabilities.includes("trial") && (
-              <button
-                className={btn}
-                disabled={busy}
-                onClick={() =>
-                  void run(async () => {
-                    await request("trial");
-                    reload();
-                    setNotice(i18n.t("onebridge.trialPosted"));
-                  })
-                }
-              >
-                {i18n.t("onebridge.trial")}
-              </button>
-            )}
-            {profile?.topup_products.map((p) => (
-              <div key={p.product_id} className="flex gap-2">
-                {p.methods.map((method) => (
-                  <button
-                    className={btn}
-                    key={method}
-                    disabled={busy || !!checkout}
-                    onClick={() => void run(() => place(p.product_id, method))}
-                  >
-                    {method === "wechat_native"
-                      ? i18n.t("onebridge.wechat")
-                      : i18n.t("onebridge.alipay")}
-                    {i18n.t("onebridge.topup")}{" "}
-                    {formatUnits(
-                      (BigInt(p.amount_cny_fen) * 1000000n).toString(),
-                    )}
-                  </button>
-                ))}
-              </div>
-            ))}
-            {checkout && (
-              <div className="space-y-2">
-                {qr && <QRCodeSVG value={qr} size={180} marginSize={4} />}
-                <p>
-                  {order
-                    ? (orderStates()[order.state] ?? order.state)
-                    : i18n.t("onebridge.orderPending")}{" "}
-                  {checkout.id}
-                </p>
-                {!qr && (!order || order.state === "waiting_confirmation") && (
-                  <button
-                    className={btn}
-                    onClick={() =>
-                      void run(() => place(checkout.product, checkout.method))
-                    }
-                  >
-                    {i18n.t("onebridge.showQr")}
-                  </button>
-                )}
-                {(qr || orderFinished(order?.state)) && (
-                  <button
-                    className={btn}
-                    onClick={() => {
-                      setQr("");
-                      if (orderFinished(order?.state)) {
-                        save(null);
-                        setOrder(undefined);
-                      }
-                    }}
-                  >
-                    {i18n.t("onebridge.close")}
-                  </button>
-                )}
-              </div>
-            )}
-          </section>
-        )}
-        <details>
-          <summary>{i18n.t("onebridge.prices")}</summary>
-          <button
-            type="button"
-            className={btn}
-            onClick={() => void refreshModels()}
-          >
-            {i18n.t("onebridge.refresh")}
-          </button>
-          {catalog?.items.length === 0 && (
-            <p>
-              {i18n.language.startsWith("en")
-                ? "Selected models coming soon"
-                : "精选模型接入中"}
-            </p>
-          )}
-          {catalog?.items.map((m) => (
-            <p key={m.model_id}>
-              {m.display_name} ·{" "}
-              {i18n.language.startsWith("en")
-                ? "Input / Cache read / Output · per 1M tokens"
-                : "输入 / 缓存读取 / 输出 · 每百万 Token"}{" "}
-              · ¥{m.input_price_cny} / ¥{m.cache_read_price_cny} / ¥
-              {m.output_price_cny}
-            </p>
-          ))}
-        </details>
-        {summary && (
-          <section>
-            <h2 className="text-lg font-semibold">
-              {i18n.t("onebridge.history")}
-            </h2>
-            {!summary.recent_usage.length && (
-              <p>{i18n.t("onebridge.noRequests")}</p>
-            )}
-            {summary.recent_usage.map((u) => (
-              <article className="border-b py-2" key={u.request_id}>
-                {u.model} · {u.state} · {formatUnits(u.charged_units)}
-                <p className="text-sm">
-                  {i18n.t("onebridge.input")}{" "}
-                  {u.input_tokens ?? i18n.t("onebridge.unknown")}{" "}
-                  {i18n.t("onebridge.output")}{" "}
-                  {u.output_tokens ?? i18n.t("onebridge.unknown")}{" "}
-                  {i18n.t("onebridge.cache")}{" "}
-                  {u.cache_read_tokens ?? i18n.t("onebridge.unknown")} /{" "}
-                  {u.cache_creation_tokens ?? i18n.t("onebridge.unknown")}{" "}
-                  {i18n.t("onebridge.ttft")}{" "}
-                  {u.ttft_ms == null
-                    ? i18n.t("onebridge.unknown")
-                    : u.ttft_ms + " ms"}
-                </p>
-                <small>{u.request_id}</small>
-              </article>
-            ))}
-          </section>
-        )}
-        {bindings.length > 0 && (
-          <details>
-            <summary>{i18n.t("onebridge.bindings")}</summary>
-            {bindings.map((b) => (
-              <p key={b.binding_id}>
-                {b.label || label(b.tool)} · {b.status}{" "}
-                {b.status === "active" && (
-                  <>
-                    <button
-                      className={btn}
-                      onClick={() =>
-                        setRotate({ ...rotate, [b.tool]: b.binding_id })
-                      }
-                    >
-                      {rotate[b.tool] === b.binding_id
-                        ? i18n.t("onebridge.selected")
-                        : i18n.t("onebridge.rotate")}
-                    </button>
-                    <button
-                      className={btn}
-                      onClick={() =>
-                        void run(async () => {
-                          await request("revoke", { id: b.binding_id });
-                          reload();
-                        })
-                      }
-                    >
-                      {i18n.t("onebridge.revoke")}
-                    </button>
-                  </>
-                )}
-              </p>
-            ))}
-          </details>
-        )}
-        {local?.signed_in && (
-          <div className="flex gap-2">
-            <button className={btn} onClick={reload}>
-              {i18n.t("onebridge.refresh")}
-            </button>
-            <button
-              className={btn}
-              onClick={() =>
-                void run(async () => {
-                  await request("logout");
-                  setToolResults({});
-                  setQr("");
-                  setOrder(undefined);
-                  save(null);
-                  reload();
-                })
-              }
-            >
-              {i18n.t("onebridge.logout")}
-            </button>
-          </div>
-        )}
-      </div>
-    </main>
-  );
+  async function run(fn: () => Promise<void>, success?: string) {
+    if (lock.current) return false;
+    lock.current = true;
+    setBusy(true);
+    notify("");
+    try {
+      await fn();
+      if (success) notify(success);
+      return true;
+    } catch (e) {
+      notify(friendlyError(e));
+      return false;
+    } finally {
+      lock.current = false;
+      setBusy(false);
+    }
+  }
+  const copy = (text: string) =>
+    run(
+      () => navigator.clipboard.writeText(text),
+      t("已复制到剪贴板", "Copied"),
+    );
+  const web = (url = "https://api.onebridge.site/dashboard") =>
+    run(() => settingsApi.openExternal(url).then(() => {}));
+  function confirm(
+    title: string,
+    body: string,
+    label: string,
+    accept: () => Promise<void>,
+  ) {
+    open({ kind: "confirm", title, body, label, accept });
+  }
+  async function write(
+    tool: Tool,
+    model?: string,
+    rotate = false,
+    active = managed(tool),
+  ) {
+    const id = model ?? selected(tool)?.model_id;
+    if (!id || !models(tool).some((m) => m.model_id === id))
+      throw Error("此模型已不可用，请重新选择");
+    const expected = binding(tool)?.binding_id;
+    if (active && !expected) throw Error("当前账号未绑定此工具，请核对账号");
+    if (active && !rotate)
+      await call("update_model", { tool, model: id, expected });
+    else
+      await call("takeover", {
+        tool,
+        model: id,
+        expected: rotate ? expected : null,
+      });
+    pick((prev) => ({ ...prev, [tool]: id }));
+    setLatency((prev) => ({ ...prev, [tool]: undefined }));
+  }
+  async function connect(list: Tool[], afterLogin = false) {
+    if (!signed && !afterLogin) {
+      open({ kind: "login", connect: list });
+      return;
+    }
+    const targets = list.every(connected)
+      ? list
+      : list.filter((tool) => !connected(tool));
+    await run(async () => {
+      const profile = await call<Profile>("profile");
+      const failures: string[] = [];
+      for (const tool of targets) {
+        const model = selected(tool)?.model_id;
+        try {
+          if (
+            !model ||
+            !profile.routes.some((r) => r.tool === tool && r.model === model)
+          )
+            throw Error("所选模型暂不可用");
+          await write(tool, model);
+        } catch (e) {
+          failures.push(compact[tool] + " · " + friendlyError(e));
+        }
+      }
+      await refresh();
+      if (failures.length) {
+        void refreshModels();
+        notify(failures.join(" · "));
+      } else
+        notify(
+          t(
+            "已写入配置，请重新打开对应工具",
+            "Saved. Restart the selected tools.",
+          ),
+        );
+    });
+  }
+  async function detach(tool: Tool) {
+    const r = await call<{ revoked: boolean }>("restore", { tool });
+    if (!r.revoked) throw Error("配置已恢复，设备尚未撤销，请联网后重试");
+    setLatency((prev) => ({ ...prev, [tool]: undefined }));
+  }
+  function disconnect(tool: Tool) {
+    confirm(
+      t("断开接管", "Disconnect") + " · " + compact[tool],
+      t(
+        "将恢复接通前的本机配置，并撤销此工具的设备密钥。",
+        "Restore the previous local configuration and revoke this tool’s device key.",
+      ),
+      t("确认断开", "Disconnect"),
+      () => detach(tool),
+    );
+  }
+  function choose(tool: Tool, model: string) {
+    if (!managed(tool)) {
+      pick((v) => ({ ...v, [tool]: model }));
+      return;
+    }
+    if (!signed) {
+      open({ kind: "login" });
+      return;
+    }
+    void run(
+      async () => {
+        try {
+          await write(tool, model);
+        } finally {
+          await refresh();
+        }
+      },
+      t("默认模型已更新", "Default model updated"),
+    );
+  }
+  function ping(tool: Tool) {
+    if (!signed) {
+      open({ kind: "login" });
+      return;
+    }
+    void run(async () => {
+      const start = performance.now();
+      const r = await call<{
+        edge_reachable: boolean;
+        upstream_contacted: boolean;
+        device_check?: { state: string };
+      }>("ping", { tool: connected(tool) ? tool : null });
+      if (
+        r.upstream_contacted !== false ||
+        !r.edge_reachable ||
+        (connected(tool) && r.device_check?.state !== "active")
+      )
+        throw Error("连接未通过，请检查网络");
+      const ms = Math.round(performance.now() - start);
+      setLatency((prev) => ({ ...prev, [tool]: ms }));
+      notify(
+        compact[tool] +
+          t(
+            connected(tool) ? " · 设备连接正常" : " · 网关可达，工具尚未接通",
+            connected(tool)
+              ? " · Device reachable"
+              : " · Gateway reachable, tool disconnected",
+          ) +
+          " · " +
+          ms +
+          " ms",
+      );
+    });
+  }
+  function requireLogin() {
+    if (signed) return true;
+    open({ kind: "login" });
+    return false;
+  }
+  async function login() {
+    const pending = modal?.kind === "login" ? modal.connect : undefined;
+    open(null);
+    localStorage.removeItem("onebridge.pendingOrder");
+    setSession({});
+    await refresh();
+    if (pending) await connect(pending, true);
+  }
+  async function logout() {
+    await call("logout");
+    generation.current++;
+    setSession({});
+    pick({});
+    setLatency({});
+    open(null);
+    localStorage.removeItem("onebridge.pendingOrder");
+    await refresh();
+  }
+  return {
+    page,
+    navigate,
+    pro,
+    setPro,
+    modal,
+    open,
+    notify,
+    message,
+    error,
+    busy,
+    run,
+    confirm,
+    local,
+    workspace,
+    signed,
+    versions,
+    latency,
+    session,
+    devices,
+    binding,
+    catalog,
+    managed,
+    connected,
+    count,
+    models,
+    selected,
+    choose,
+    path,
+    ping,
+    write,
+    detach,
+    connect,
+    disconnect,
+    scan,
+    refresh,
+    login,
+    logout,
+    requireLogin,
+    copy,
+    web,
+    t,
+  };
 }
+export type Desktop = ReturnType<typeof useDesktop>;

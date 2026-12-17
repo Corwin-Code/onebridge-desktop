@@ -1070,7 +1070,7 @@ data: {\"type\":\"response.completed\",\"response\":{\"id\":\"resp_1\",\"status\
         };
         assert_eq!(compaction_items(&bodies[0]), 1, "{}", bodies[0]);
         assert!(
-            bodies[0].contains("ccswitch-compaction-v1:"),
+            bodies[0].contains("onebridge-compaction-v1:"),
             "{}",
             bodies[0]
         );

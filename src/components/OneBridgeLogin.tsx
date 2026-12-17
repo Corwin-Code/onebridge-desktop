@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { friendlyError } from "./OneBridgeExperience";
 import { Github } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
@@ -56,7 +57,7 @@ export function OneBridgeLogin({
         if (!m.email_code) setTab("password");
       })
       .catch((e) => {
-        if (active) setError(String(e));
+        if (active) setError(friendlyError(e));
       });
     return () => {
       active = false;
@@ -94,7 +95,7 @@ export function OneBridgeLogin({
       } catch (e) {
         if (active) {
           setBrowser(false);
-          setError(String(e));
+          setError(friendlyError(e));
         }
       }
     }
@@ -121,7 +122,7 @@ export function OneBridgeLogin({
     try {
       await action();
     } catch (e) {
-      setError(String(e));
+      setError(friendlyError(e));
     } finally {
       setBusy(false);
     }
@@ -233,6 +234,7 @@ export function OneBridgeLogin({
                 type="email"
                 required
                 className={field}
+                placeholder="name@example.com"
                 autoComplete="username"
                 value={email}
                 onChange={(e) => changeEmail(e.target.value)}

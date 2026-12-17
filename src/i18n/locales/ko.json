@@ -3820,7 +3820,7 @@
       "resyncPartial": "앱 {{count}}개가 완전히 동기화되지 않았습니다: {{apps}}",
       "resyncSkillItem": "{{directory}}: {{error}}",
       "locationTitle": "원본 보관 위치",
-      "locationCcSwitch": "OneBridge 폴더",
+      "locationOneBridge": "OneBridge 폴더",
       "locationUnified": "공유 폴더",
       "openFolder": "열기",
       "openFolderAria": "{{path}} 열기",
@@ -4193,16 +4193,11 @@
     "error": "{{providerName}} 검사 오류: {{error}}"
   },
   "backgroundTask": {
-    "updateCheckFailed": {
-      "title": "OneBridge 업데이트를 확인하지 못했습니다",
-      "description": "OneBridge는 시작할 때 dl.ccswitch.io(예비로 github.com)에 새 버전이 있는지 확인하는데, 이번에는 실패했습니다: {{detail}}. 다른 기능에는 영향이 없습니다. 네트워크나 방화벽에서 막은 경우라면 무시해도 됩니다."
-    },
     "modelsDevSyncFailed": {
       "title": "모델 요금을 동기화하지 못했습니다",
       "description": "OneBridge는 사용 비용을 계산하기 위해 주기적으로 models.dev에서 모델 요금을 가져오는데, 이번에는 실패했습니다: {{detail}}. 다른 기능에는 영향이 없습니다."
     },
     "networkError": "서버에 연결할 수 없습니다",
-    "mute": "다시 표시 안 함",
     "disableModelsDevSync": "자동 동기화 끄기",
     "modelsDevSyncDisabled": "모델 요금 자동 동기화를 껐습니다. '사용 통계 → 모델 요금'에서 다시 켤 수 있습니다.",
     "disableFailed": "끄지 못했습니다: {{error}}"
@@ -5232,7 +5227,7 @@
       "selectAll": "모두 선택",
       "selectNone": "모두 선택 해제",
       "foundIn": "발견 위치: {{places}}",
-      "foundCcSwitch": "OneBridge 폴더",
+      "foundOneBridge": "OneBridge 폴더",
       "appsTitle": "가져온 후 다음 앱에서 활성화",
       "appsHelpTitle": "기본으로 선택되는 앱",
       "appsHelp": "“발견 위치”에 있는 앱은 기본으로 선택되며 그 위치에서 발견한 스킬만 활성화합니다. 추가로 선택한 앱에서는 가져온 모든 스킬을 활성화합니다. Pi는 폴더로 판단하므로 목록에 표시되지 않습니다.",

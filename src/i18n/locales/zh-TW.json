@@ -3820,7 +3820,7 @@
       "resyncPartial": "{{count}} 個應用沒有同步完整：{{apps}}",
       "resyncSkillItem": "{{directory}}：{{error}}",
       "locationTitle": "主副本放在",
-      "locationCcSwitch": "OneBridge 目錄",
+      "locationOneBridge": "OneBridge 目錄",
       "locationUnified": "通用目錄",
       "openFolder": "打開",
       "openFolderAria": "打開 {{path}}",
@@ -4193,16 +4193,11 @@
     "error": "{{providerName}} 檢查出錯：{{error}}"
   },
   "backgroundTask": {
-    "updateCheckFailed": {
-      "title": "檢查 OneBridge 更新失敗",
-      "description": "OneBridge 啟動時會存取 dl.ccswitch.io（備用 github.com）查詢有沒有新版本，這次沒有成功：{{detail}}。不影響其他功能；如果是網路或防火牆攔截了，可以忽略。"
-    },
     "modelsDevSyncFailed": {
       "title": "同步模型定價失敗",
       "description": "OneBridge 會定期從 models.dev 取得模型價格，用來計算用量費用，這次沒有成功：{{detail}}。不影響其他功能。"
     },
     "networkError": "連不上伺服器",
-    "mute": "不再提示",
     "disableModelsDevSync": "關閉自動同步",
     "modelsDevSyncDisabled": "已關閉模型定價自動同步，可以在「使用統計 → 模型定價」裡重新開啟。",
     "disableFailed": "關閉失敗：{{error}}"
@@ -5232,7 +5227,7 @@
       "selectAll": "全選",
       "selectNone": "全不選",
       "foundIn": "發現於：{{places}}",
-      "foundCcSwitch": "OneBridge 目錄",
+      "foundOneBridge": "OneBridge 目錄",
       "appsTitle": "匯入後在這些應用裡啟用",
       "appsHelpTitle": "預設勾選哪些應用",
       "appsHelp": "預設勾選「發現於」裡的應用，只在發現它的應用裡啟用；另外勾選的應用，所有匯入的 Skill 都會啟用。Pi 按目錄判斷，不在這裡選。",

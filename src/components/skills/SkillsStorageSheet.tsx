@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Loader2, RefreshCw } from "lucide-react";
 import { toast } from "@/lib/toast";
 import { useSettings } from "@/hooks/useSettings";
-import { useCcSwitchSkillsDir, useInstalledSkills } from "@/hooks/useSkills";
+import { useOneBridgeSkillsDir, useInstalledSkills } from "@/hooks/useSkills";
 import { DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import {
@@ -59,15 +59,15 @@ export function SkillsStorageSheet({
     loadMetadata: false,
   });
   const { data: installedSkills } = useInstalledSkills();
-  const { data: ccSwitchDirRaw } = useCcSwitchSkillsDir(open);
+  const { data: oneBridgeDirRaw } = useOneBridgeSkillsDir(open);
   const { resync, isPending: resyncPending } = useSkillsResync();
 
   const location: SkillStorageLocation =
     settings?.skillStorageLocation ?? "cc_switch";
   const syncMethod: SkillSyncMethod = settings?.skillSyncMethod ?? "auto";
   const installedCount = installedSkills?.length ?? 0;
-  const ccSwitchDir = ccSwitchDirRaw
-    ? shortenHomePath(ccSwitchDirRaw)
+  const oneBridgeDir = oneBridgeDirRaw
+    ? shortenHomePath(oneBridgeDirRaw)
     : DEFAULT_CC_SWITCH_DIR;
 
   // 单选只是「想换到哪」；点「移动并切换…」才真正迁移
@@ -80,14 +80,14 @@ export function SkillsStorageSheet({
     if (open) setPendingLocation(location);
   }, [open, location]);
 
-  const targetDir = pendingLocation === "unified" ? UNIFIED_DIR : ccSwitchDir;
+  const targetDir = pendingLocation === "unified" ? UNIFIED_DIR : oneBridgeDir;
   // 对话框里的禁用原因写成看得见的一行（HELP_BRIEF：菜单 / 对话框例外），不挂悬停气泡
   const locationUnchanged = pendingLocation === location;
 
   const doMigrate = async (target: SkillStorageLocation) => {
     setIsMigrating(true);
     setConfirmMove(false);
-    const path = target === "unified" ? UNIFIED_DIR : ccSwitchDir;
+    const path = target === "unified" ? UNIFIED_DIR : oneBridgeDir;
     try {
       const result = await skillsApi.migrateStorage(target);
       if (result.errors.length > 0) {
@@ -129,7 +129,7 @@ export function SkillsStorageSheet({
 
   const handleOpenFolder = async () => {
     try {
-      await skillsApi.openCcSwitchSkillsDir();
+      await skillsApi.openOneBridgeSkillsDir();
     } catch (error) {
       toast.error(t("common.error"), {
         description: extractErrorMessage(error) || String(error),
@@ -172,20 +172,20 @@ export function SkillsStorageSheet({
                     aria-describedby="skills-storage-cc-path"
                     onChange={() => setPendingLocation("cc_switch")}
                   />
-                  {t("skills.storageSheet.locationCcSwitch")}
+                  {t("skills.storageSheet.locationOneBridge")}
                 </label>
                 <div className="flex min-w-0 items-center gap-2 pl-[26px]">
                   <code
                     id="skills-storage-cc-path"
                     className="min-w-0 truncate font-mono text-caption text-fg-2"
-                    title={ccSwitchDirRaw ?? ccSwitchDir}
+                    title={oneBridgeDirRaw ?? oneBridgeDir}
                   >
-                    {ccSwitchDir}
+                    {oneBridgeDir}
                   </code>
                   <button
                     type="button"
                     aria-label={t("skills.storageSheet.openFolderAria", {
-                      path: ccSwitchDir,
+                      path: oneBridgeDir,
                     })}
                     onClick={() => void handleOpenFolder()}
                     className="shrink-0 whitespace-nowrap text-caption font-medium text-fg-1 underline decoration-border-strong underline-offset-[3px] hover:decoration-fg-1"

@@ -56,6 +56,7 @@ describe("UpdateProvider auto update", () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     vi.unstubAllEnvs();
   });
 
@@ -64,81 +65,65 @@ describe("UpdateProvider auto update", () => {
     info: { currentVersion: "4.0.0", availableVersion: version },
   });
 
-  it("starts the background download as soon as the startup check finds a new version", async () => {
-    // 开发构建不主动下载，这里按正式构建测
-    vi.stubEnv("DEV", false);
+  it.each([true, false])(
+    "never queries or downloads on launch with saved toggle %s",
+    async (enabled) => {
+      vi.useFakeTimers();
+      vi.stubEnv("DEV", false);
+      mocks.status.enabled = enabled;
+      mocks.checkForUpdate.mockResolvedValue(available("4.1.0"));
+      const mount = () =>
+        render(
+          <UpdateProvider>
+            <Probe />
+          </UpdateProvider>,
+        );
+      const view = mount();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(6 * 60 * 60 * 1000 + 61_000);
+      });
+      view.unmount();
+      mount();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(61_000);
+      });
+      expect(mocks.checkForUpdate).not.toHaveBeenCalled();
+      expect(mocks.downloadAppUpdate).not.toHaveBeenCalled();
+      expect(screen.getByTestId("probe")).toHaveTextContent("false:-");
+    },
+  );
+
+  it("reads an already downloaded package without a network recheck", async () => {
     mocks.status.enabled = true;
-    mocks.checkForUpdate.mockResolvedValue(available("4.1.0"));
-
-    render(
-      <UpdateProvider>
-        <Probe />
-      </UpdateProvider>,
-    );
-
-    // 启动检查在挂载 1 秒后才跑
-    await waitFor(
-      () => expect(mocks.downloadAppUpdate).toHaveBeenCalledTimes(1),
-      { timeout: 3000 },
-    );
-    // 再查一次同一版本不会重复触发下载
-    await act(async () => {
-      await ctx.checkUpdate();
-      await ctx.refreshAutoUpdate();
-    });
-    expect(mocks.downloadAppUpdate).toHaveBeenCalledTimes(1);
-  });
-
-  it("does not download when the toggle is off", async () => {
-    mocks.checkForUpdate.mockResolvedValue(available("4.1.0"));
-
-    render(
-      <UpdateProvider>
-        <Probe />
-      </UpdateProvider>,
-    );
-
-    await waitFor(
-      () => expect(screen.getByTestId("probe")).toHaveTextContent("true:4.1.0"),
-      { timeout: 3000 },
-    );
-    expect(mocks.downloadAppUpdate).not.toHaveBeenCalled();
-  });
-
-  it("treats a downloaded package as an available update even when the online check fails", async () => {
     mocks.status.ready = { version: "4.1.0" };
-    mocks.checkForUpdate.mockRejectedValue(new Error("offline"));
-
-    render(
-      <UpdateProvider>
-        <Probe />
-      </UpdateProvider>,
-    );
-
-    await waitFor(() =>
-      expect(screen.getByTestId("probe")).toHaveTextContent("true:4.1.0"),
-    );
-  });
-
-  it("rechecks online at most once per downloaded version while the prompt polls", async () => {
-    mocks.status.ready = { version: "4.1.0" };
-    mocks.checkForUpdate.mockRejectedValue(new Error("offline"));
-
     render(
       <UpdateProvider>
         <Probe />
       </UpdateProvider>,
     );
     await waitFor(() => expect(ctx.readyUpdate?.version).toBe("4.1.0"));
-    // 启动检查（1 秒后）之外，补查只该发生一次
-    await waitFor(() => expect(mocks.checkForUpdate).toHaveBeenCalled());
-    const callsAfterFirstRecheck = mocks.checkForUpdate.mock.calls.length;
-
-    for (let i = 0; i < 3; i += 1) {
+    for (let i = 0; i < 3; i++)
       await act(async () => {
         await ctx.refreshAutoUpdate();
       });
-    }
-    expect(mocks.checkForUpdate.mock.calls.length).toBe(callsAfterFirstRecheck);
+    expect(screen.getByTestId("probe")).toHaveTextContent("true:4.1.0");
+    expect(mocks.checkForUpdate).not.toHaveBeenCalled();
+    expect(mocks.downloadAppUpdate).not.toHaveBeenCalled();
+  });
+
+  it("checks only on explicit request and never starts a download by itself", async () => {
+    mocks.status.enabled = true;
+    mocks.checkForUpdate.mockResolvedValue(available("4.1.0"));
+    render(
+      <UpdateProvider>
+        <Probe />
+      </UpdateProvider>,
+    );
+    await act(async () => {
+      await ctx.checkUpdate();
+    });
+    expect(mocks.checkForUpdate).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("probe")).toHaveTextContent("true:4.1.0");
+    expect(mocks.downloadAppUpdate).not.toHaveBeenCalled();
   });
 });

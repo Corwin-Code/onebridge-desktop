@@ -3749,7 +3749,7 @@
       "resyncPartial": "{{count}} uygulamaları tam olarak eşitle edilemedi: {{apps}}",
       "resyncSkillItem": "{{directory}}: {{error}}",
       "locationTitle": "Ana kopyaları saklayın",
-      "locationCcSwitch": "OneBridge klasörü",
+      "locationOneBridge": "OneBridge klasörü",
       "locationUnified": "Paylaşılan klasör",
       "openFolder": "Aç",
       "openFolderAria": "{{path}}'yi açın",
@@ -4122,16 +4122,11 @@
     "error": "{{providerName}} kontrol hatası: {{error}}"
   },
   "backgroundTask": {
-    "updateCheckFailed": {
-      "title": "OneBridge güncellemeleri denetlenemedi",
-      "description": "OneBridge başlangıçta yeni sürüm olup olmadığını dl.ccswitch.io'ya (yedek olarak github.com'a) sorar; bu sefer başarısız oldu: {{detail}}. Diğer özellikler etkilenmez; ağınız ya da güvenlik duvarınız bunu engelliyorsa yok sayabilirsiniz."
-    },
     "modelsDevSyncFailed": {
       "title": "Model fiyatları eşitlenemedi",
       "description": "OneBridge kullanım maliyetlerini hesaplamak için model fiyatlarını düzenli olarak models.dev'den alır; bu sefer başarısız oldu: {{detail}}. Diğer özellikler etkilenmez."
     },
     "networkError": "sunucuya ulaşılamadı",
-    "mute": "Bir daha gösterme",
     "disableModelsDevSync": "Otomatik eşitlemeyi kapat",
     "modelsDevSyncDisabled": "Model fiyatlarının otomatik eşitlenmesi kapatıldı. Kullanım İstatistikleri → Model Fiyatlandırması bölümünden yeniden açabilirsiniz.",
     "disableFailed": "Kapatılamadı: {{error}}"
@@ -5161,7 +5156,7 @@
       "selectAll": "Tümünü seç",
       "selectNone": "Hiçbirini seçme",
       "foundIn": "Bulunan: {{places}}",
-      "foundCcSwitch": "OneBridge klasörü",
+      "foundOneBridge": "OneBridge klasörü",
       "appsTitle": "İçe aktardıktan sonra bu uygulamalarda etkinleştirin",
       "appsHelpTitle": "Varsayılan olarak hangi uygulamalar işaretlenir",
       "appsHelp": "\"Bulundu\" altında listelenen uygulamalar işaretlenir ve yalnızca orada bulunan Becerileri etkinleştirir; işaretlediğiniz herhangi bir uygulama, içe aktarılan her Beceriyi etkinleştirir. Pi, klasörüne göre belirlendiğinden listelenmez.",

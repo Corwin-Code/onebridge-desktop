@@ -1681,7 +1681,7 @@ fn agy_and_kimi_skill_toggle_rolls_back_on_database_failure() {
     ] {
         let temp = tempdir().unwrap();
         let _home = TestHomeGuard::set(temp.path());
-        let _location = StorageLocationGuard::set(&_home, SkillStorageLocation::CcSwitch);
+        let _location = StorageLocationGuard::set(&_home, SkillStorageLocation::OneBridge);
         let db = Arc::new(Database::memory().unwrap());
         let mut skill = poisoned_skill("local:test-skill", "test-skill");
         skill.apps.set_enabled_for(&app, true);
@@ -1723,7 +1723,7 @@ fn agy_and_kimi_skill_toggle_rolls_back_on_database_failure() {
 fn agy_unmanaged_copy_survives_sync_migration_and_uninstall() {
     let temp = tempdir().unwrap();
     let _home = TestHomeGuard::set(temp.path());
-    let _location = StorageLocationGuard::set(&_home, SkillStorageLocation::CcSwitch);
+    let _location = StorageLocationGuard::set(&_home, SkillStorageLocation::OneBridge);
     let _pi_dir = crate::pi_config::test_support::TestAgentDir::new();
     let db = Arc::new(Database::memory().unwrap());
     let mut skill = poisoned_skill("owner/repo:skill", "test-skill");
@@ -1749,7 +1749,7 @@ fn agy_unmanaged_copy_survives_sync_migration_and_uninstall() {
 fn mcode_unmanaged_copy_survives_sync_migration_and_uninstall() {
     let temp = tempdir().unwrap();
     let _home = TestHomeGuard::set(temp.path());
-    let _location = StorageLocationGuard::set(&_home, SkillStorageLocation::CcSwitch);
+    let _location = StorageLocationGuard::set(&_home, SkillStorageLocation::OneBridge);
     let _pi_dir = crate::pi_config::test_support::TestAgentDir::new();
     let db = Arc::new(Database::memory().unwrap());
     let mut skill = poisoned_skill("owner/repo:skill", "test-skill");
@@ -1783,7 +1783,7 @@ fn kimi_workbuddy_and_codebuddy_unmanaged_copy_survives_resync_migration_and_uni
     ] {
         let temp = tempdir().unwrap();
         let _home = TestHomeGuard::set(temp.path());
-        let _location = StorageLocationGuard::set(&_home, SkillStorageLocation::CcSwitch);
+        let _location = StorageLocationGuard::set(&_home, SkillStorageLocation::OneBridge);
         let _pi_dir = crate::pi_config::test_support::TestAgentDir::new();
         let db = Arc::new(Database::memory().unwrap());
         let mut skill = poisoned_skill("owner/repo:skill", "test-skill");
@@ -1822,7 +1822,7 @@ fn kimi_workbuddy_and_codebuddy_skill_enable_rejects_external_directory_without_
     for app in [AppType::Kimi, AppType::WorkBuddy, AppType::Codebuddy] {
         let temp = tempdir().unwrap();
         let _home = TestHomeGuard::set(temp.path());
-        let _location = StorageLocationGuard::set(&_home, SkillStorageLocation::CcSwitch);
+        let _location = StorageLocationGuard::set(&_home, SkillStorageLocation::OneBridge);
         let db = Arc::new(Database::memory().unwrap());
         let mut skill = poisoned_skill("local:test-skill", "test-skill");
         let source = SkillService::get_ssot_dir().unwrap().join(&skill.directory);
@@ -1855,7 +1855,7 @@ fn kimi_workbuddy_and_codebuddy_skill_enable_rejects_external_directory_without_
 fn agy_imported_external_symlink_can_toggle_without_changing_its_source() {
     let temp = tempdir().unwrap();
     let _home = TestHomeGuard::set(temp.path());
-    let _location = StorageLocationGuard::set(&_home, SkillStorageLocation::CcSwitch);
+    let _location = StorageLocationGuard::set(&_home, SkillStorageLocation::OneBridge);
     let _pi_dir = crate::pi_config::test_support::TestAgentDir::new();
     let db = Arc::new(Database::memory().unwrap());
     let external = temp.path().join("external-skill");
@@ -1916,7 +1916,7 @@ fn agy_imported_external_symlink_can_toggle_without_changing_its_source() {
 fn mcode_imported_external_symlink_can_toggle_without_changing_its_source() {
     let temp = tempdir().unwrap();
     let _home = TestHomeGuard::set(temp.path());
-    let _location = StorageLocationGuard::set(&_home, SkillStorageLocation::CcSwitch);
+    let _location = StorageLocationGuard::set(&_home, SkillStorageLocation::OneBridge);
     let _pi_dir = crate::pi_config::test_support::TestAgentDir::new();
     let db = Arc::new(Database::memory().unwrap());
     let external = temp.path().join("external-skill");
@@ -1981,7 +1981,7 @@ fn mcode_import_checks_native_copies_and_deploys_selected_skills() {
     for native_content in [None, Some("shared"), Some("different")] {
         let temp = tempdir().unwrap();
         let _home = TestHomeGuard::set(temp.path());
-        let _location = StorageLocationGuard::set(&_home, SkillStorageLocation::CcSwitch);
+        let _location = StorageLocationGuard::set(&_home, SkillStorageLocation::OneBridge);
         let _pi_dir = crate::pi_config::test_support::TestAgentDir::new();
         let db = Arc::new(Database::memory().unwrap());
         let claude = SkillService::get_app_skills_dir(&AppType::Claude)
@@ -2033,7 +2033,7 @@ fn mcode_import_checks_native_copies_and_deploys_selected_skills() {
 fn mcode_skill_import_continues_after_a_conflicting_copy() {
     let temp = tempdir().unwrap();
     let _home = TestHomeGuard::set(temp.path());
-    let _location = StorageLocationGuard::set(&_home, SkillStorageLocation::CcSwitch);
+    let _location = StorageLocationGuard::set(&_home, SkillStorageLocation::OneBridge);
     let _pi_dir = crate::pi_config::test_support::TestAgentDir::new();
     let db = Arc::new(Database::memory().unwrap());
     let native = SkillService::get_app_skills_dir(&AppType::Mcode).unwrap();
@@ -2074,7 +2074,7 @@ fn mcode_skill_import_continues_after_a_conflicting_copy() {
 fn import_deploys_the_skill_to_selected_apps_that_do_not_have_it() {
     let temp = tempdir().unwrap();
     let _home = TestHomeGuard::set(temp.path());
-    let _location = StorageLocationGuard::set(&_home, SkillStorageLocation::CcSwitch);
+    let _location = StorageLocationGuard::set(&_home, SkillStorageLocation::OneBridge);
     let _pi_dir = crate::pi_config::test_support::TestAgentDir::new();
     let db = Arc::new(Database::memory().unwrap());
     let app_copy = |app: AppType| {
@@ -2118,7 +2118,7 @@ fn import_deploys_the_skill_to_selected_apps_that_do_not_have_it() {
 fn import_does_not_record_an_app_the_skill_could_not_be_deployed_to() {
     let temp = tempdir().unwrap();
     let _home = TestHomeGuard::set(temp.path());
-    let _location = StorageLocationGuard::set(&_home, SkillStorageLocation::CcSwitch);
+    let _location = StorageLocationGuard::set(&_home, SkillStorageLocation::OneBridge);
     let _pi_dir = crate::pi_config::test_support::TestAgentDir::new();
     let db = Arc::new(Database::memory().unwrap());
     write_skill(
@@ -2160,7 +2160,7 @@ fn import_does_not_record_an_app_the_skill_could_not_be_deployed_to() {
 async fn mcode_copy_updates_and_disables_without_losing_external_changes() {
     let temp = tempdir().unwrap();
     let _home = TestHomeGuard::set(temp.path());
-    let _location = StorageLocationGuard::set(&_home, SkillStorageLocation::CcSwitch);
+    let _location = StorageLocationGuard::set(&_home, SkillStorageLocation::OneBridge);
     let db = Arc::new(Database::memory().unwrap());
     let mut skill = poisoned_skill("anthropics/skills:algorithmic-art", "algorithmic-art");
     skill.repo_owner = Some("anthropics".into());
@@ -2205,7 +2205,7 @@ fn mcode_skill_update_rolls_back_deployments_when_database_is_read_only() {
     for symlink in [false, true] {
         let temp = tempdir().unwrap();
         let _home = TestHomeGuard::set(temp.path());
-        let _location = StorageLocationGuard::set(&_home, SkillStorageLocation::CcSwitch);
+        let _location = StorageLocationGuard::set(&_home, SkillStorageLocation::OneBridge);
         let _pi_dir = crate::pi_config::test_support::TestAgentDir::new();
         let db = Arc::new(Database::memory().unwrap());
         let mut skill = poisoned_skill("test-skill", "test-skill");
@@ -2301,7 +2301,7 @@ fn mcode_skill_update_can_retry_after_native_directory_write_failure() {
     use std::os::unix::fs::PermissionsExt;
     let temp = tempdir().unwrap();
     let _home = TestHomeGuard::set(temp.path());
-    let _location = StorageLocationGuard::set(&_home, SkillStorageLocation::CcSwitch);
+    let _location = StorageLocationGuard::set(&_home, SkillStorageLocation::OneBridge);
     let ssot = SkillService::get_ssot_dir().unwrap().join("test-skill");
     let source = temp.path().join("download");
     let native = SkillService::get_app_skills_dir(&AppType::Mcode)
@@ -2483,7 +2483,7 @@ fn mcode_and_kimi_uninstall_keep_modified_copy_and_record_until_cleanup_succeeds
     ] {
         let temp = tempdir().unwrap();
         let _home = TestHomeGuard::set(temp.path());
-        let _location = StorageLocationGuard::set(&_home, SkillStorageLocation::CcSwitch);
+        let _location = StorageLocationGuard::set(&_home, SkillStorageLocation::OneBridge);
         let _pi_dir = crate::pi_config::test_support::TestAgentDir::new();
         let db = Arc::new(Database::memory().unwrap());
         let mut skill = poisoned_skill("owner/repo:skill", "test-skill");
@@ -2517,7 +2517,7 @@ fn uninstall_removes_a_dangling_link_to_a_missing_managed_copy() {
     for app in [AppType::Dsh, AppType::Agy] {
         let temp = tempdir().unwrap();
         let _home = TestHomeGuard::set(temp.path());
-        let _location = StorageLocationGuard::set(&_home, SkillStorageLocation::CcSwitch);
+        let _location = StorageLocationGuard::set(&_home, SkillStorageLocation::OneBridge);
         let _pi_dir = crate::pi_config::test_support::TestAgentDir::new();
         let db = Arc::new(Database::memory().unwrap());
         let mut skill = poisoned_skill("owner/repo:skill", "test-skill");
@@ -2552,7 +2552,7 @@ fn uninstall_removes_a_dangling_link_to_a_missing_managed_copy() {
 fn uninstall_keeps_a_dangling_link_to_another_path_when_the_managed_copy_is_missing() {
     let temp = tempdir().unwrap();
     let _home = TestHomeGuard::set(temp.path());
-    let _location = StorageLocationGuard::set(&_home, SkillStorageLocation::CcSwitch);
+    let _location = StorageLocationGuard::set(&_home, SkillStorageLocation::OneBridge);
     let _pi_dir = crate::pi_config::test_support::TestAgentDir::new();
     let db = Arc::new(Database::memory().unwrap());
     let mut skill = poisoned_skill("owner/repo:skill", "test-skill");
@@ -2771,7 +2771,7 @@ fn uninstall_treats_an_aliased_pi_root_as_the_ssot() {
 fn uninstall_warns_when_the_pi_root_cannot_be_resolved() {
     let temp = tempdir().expect("tempdir");
     let _home = TestHomeGuard::set(temp.path());
-    let _location = StorageLocationGuard::set(&_home, SkillStorageLocation::CcSwitch);
+    let _location = StorageLocationGuard::set(&_home, SkillStorageLocation::OneBridge);
     let _pi_dir = crate::pi_config::test_support::TestAgentDir::at(Path::new("relative/pi-agent"));
 
     let db = std::sync::Arc::new(Database::memory().expect("memory db"));
@@ -3176,7 +3176,7 @@ fn aliased_skill_roots_reject_sync_and_remove_without_deleting_the_source() {
 fn migrate_storage_rejects_an_aliased_destination_before_moving_skills() {
     let temp = tempdir().expect("tempdir");
     let _home = TestHomeGuard::set(temp.path());
-    let _location = StorageLocationGuard::set(&_home, SkillStorageLocation::CcSwitch);
+    let _location = StorageLocationGuard::set(&_home, SkillStorageLocation::OneBridge);
     let _pi_dir = crate::pi_config::test_support::TestAgentDir::at(&temp.path().join(".agents"));
 
     let db = std::sync::Arc::new(Database::memory().expect("memory db"));
@@ -3195,7 +3195,7 @@ fn migrate_storage_rejects_an_aliased_destination_before_moving_skills() {
     );
     assert_eq!(
         crate::settings::get_skill_storage_location(),
-        SkillStorageLocation::CcSwitch
+        SkillStorageLocation::OneBridge
     );
     assert!(
         source.join("SKILL.md").exists(),
@@ -3219,7 +3219,7 @@ fn migrate_storage_safely_leaves_an_existing_pi_ssot_alias() {
         .join("test-skill");
     write_skill(&old_source, "managed");
 
-    let result = SkillService::migrate_storage(&db, SkillStorageLocation::CcSwitch)
+    let result = SkillService::migrate_storage(&db, SkillStorageLocation::OneBridge)
         .expect("migrate away from alias");
     let new_source = temp
         .path()
@@ -3290,7 +3290,7 @@ fn migrate_storage_retargets_managed_pi_mcode_and_kimi_symlinks() {
     ] {
         let temp = tempdir().expect("tempdir");
         let _home = TestHomeGuard::set(temp.path());
-        let _location = StorageLocationGuard::set(&_home, SkillStorageLocation::CcSwitch);
+        let _location = StorageLocationGuard::set(&_home, SkillStorageLocation::OneBridge);
         let _pi_dir = crate::pi_config::test_support::TestAgentDir::new();
 
         let db = std::sync::Arc::new(Database::memory().expect("memory db"));
@@ -3330,7 +3330,7 @@ fn migrate_storage_retargets_managed_pi_mcode_and_kimi_symlinks() {
 fn migrate_storage_retargets_an_equivalent_relative_pi_symlink() {
     let temp = tempdir().expect("tempdir");
     let _home = TestHomeGuard::set(temp.path());
-    let _location = StorageLocationGuard::set(&_home, SkillStorageLocation::CcSwitch);
+    let _location = StorageLocationGuard::set(&_home, SkillStorageLocation::OneBridge);
     let _pi_dir = crate::pi_config::test_support::TestAgentDir::at(&temp.path().join("pi-agent"));
 
     let db = std::sync::Arc::new(Database::memory().expect("memory db"));
@@ -3371,7 +3371,7 @@ fn migrate_storage_reports_skills_an_app_could_not_relink() {
 
     let temp = tempdir().expect("tempdir");
     let _home = TestHomeGuard::set(temp.path());
-    let _location = StorageLocationGuard::set(&_home, SkillStorageLocation::CcSwitch);
+    let _location = StorageLocationGuard::set(&_home, SkillStorageLocation::OneBridge);
 
     let db = std::sync::Arc::new(Database::memory().expect("memory db"));
     let mut skill = poisoned_skill("owner/repo:skill", "test-skill");
@@ -3406,7 +3406,7 @@ fn migrate_storage_reports_skills_an_app_could_not_relink() {
 fn migrate_storage_reports_an_app_whose_skills_dir_cannot_be_read() {
     let temp = tempdir().expect("tempdir");
     let _home = TestHomeGuard::set(temp.path());
-    let _location = StorageLocationGuard::set(&_home, SkillStorageLocation::CcSwitch);
+    let _location = StorageLocationGuard::set(&_home, SkillStorageLocation::OneBridge);
 
     let db = std::sync::Arc::new(Database::memory().expect("memory db"));
     let skill = poisoned_skill("owner/repo:skill", "test-skill");
@@ -3439,7 +3439,7 @@ fn migrate_storage_reports_an_app_whose_skills_dir_cannot_be_read() {
 fn migrate_storage_skips_bad_rows_without_moving_foreign_dirs() {
     let temp = tempdir().expect("tempdir");
     let _guard = TestHomeGuard::set(temp.path());
-    let _location = StorageLocationGuard::set(&_guard, SkillStorageLocation::CcSwitch);
+    let _location = StorageLocationGuard::set(&_guard, SkillStorageLocation::OneBridge);
 
     // migrate_storage 会 fs::rename / remove_dir_all，脏 directory 能把
     // SSOT 之外的任意目录搬走或删掉。
@@ -3713,7 +3713,7 @@ fn update_lookup_prefers_persisted_source_path_after_metadata_rename() {
 #[serial_test::serial]
 async fn update_skill_persists_relocated_source_before_metadata_rename() {
     for location in [
-        SkillStorageLocation::CcSwitch,
+        SkillStorageLocation::OneBridge,
         SkillStorageLocation::Unified,
     ] {
         for (directory, old_path, new_path) in [
@@ -4842,7 +4842,7 @@ fn junction_fallback_is_treated_as_a_managed_link() {
     );
 
     // 目录名来自技能仓库：cmd 元字符必须按字面落成路径，不能拆出第二条命令；`%` 直接拒绝。
-    let probe = "ccswitch-junction-injection-probe";
+    let probe = "onebridge-junction-injection-probe";
     let odd_name = format!("a&md {probe}&(1)^");
     let odd_source = ssot_dir.join(&odd_name);
     write_skill(&odd_source, "odd");

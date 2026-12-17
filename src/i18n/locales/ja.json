@@ -3820,7 +3820,7 @@
       "resyncPartial": "{{count}} 個のアプリで同期が完了しませんでした：{{apps}}",
       "resyncSkillItem": "{{directory}}：{{error}}",
       "locationTitle": "マスターコピーの保存先",
-      "locationCcSwitch": "OneBridge フォルダ",
+      "locationOneBridge": "OneBridge フォルダ",
       "locationUnified": "共通フォルダ",
       "openFolder": "開く",
       "openFolderAria": "{{path}} を開く",
@@ -4193,16 +4193,11 @@
     "error": "{{providerName}} のチェックでエラーが発生しました: {{error}}"
   },
   "backgroundTask": {
-    "updateCheckFailed": {
-      "title": "OneBridge の更新を確認できませんでした",
-      "description": "OneBridge は起動時に dl.ccswitch.io（予備として github.com）に新しいバージョンを問い合わせますが、今回は失敗しました：{{detail}}。ほかの機能には影響しません。ネットワークやファイアウォールで遮断している場合は無視してかまいません。"
-    },
     "modelsDevSyncFailed": {
       "title": "モデル料金を同期できませんでした",
       "description": "OneBridge は利用料金の計算のため、定期的に models.dev からモデル料金を取得しますが、今回は失敗しました：{{detail}}。ほかの機能には影響しません。"
     },
     "networkError": "サーバーに接続できませんでした",
-    "mute": "今後表示しない",
     "disableModelsDevSync": "自動同期をオフにする",
     "modelsDevSyncDisabled": "モデル料金の自動同期をオフにしました。「利用統計 → モデル料金」で再びオンにできます。",
     "disableFailed": "オフにできませんでした：{{error}}"
@@ -5232,7 +5227,7 @@
       "selectAll": "すべて選択",
       "selectNone": "選択を解除",
       "foundIn": "見つかった場所：{{places}}",
-      "foundCcSwitch": "OneBridge のフォルダー",
+      "foundOneBridge": "OneBridge のフォルダー",
       "appsTitle": "取り込み後に有効にするアプリ",
       "appsHelpTitle": "既定でチェックされるアプリ",
       "appsHelp": "「見つかった場所」のアプリは既定でチェックされ、そこで見つかった Skill だけを有効にします。追加でチェックしたアプリでは取り込むすべての Skill を有効にします。Pi はフォルダーで判定するためここにはありません。",

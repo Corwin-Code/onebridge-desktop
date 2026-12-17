@@ -135,7 +135,6 @@ const reader = createCatalogReader(
     }),
 );
 export const refreshModels = reader.refresh;
-export const currentCatalog = reader.snapshot;
 export function usePublicCatalog() {
   return useSyncExternalStore(reader.subscribe, reader.snapshot);
 }

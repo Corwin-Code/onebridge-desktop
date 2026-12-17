@@ -1,4 +1,4 @@
-//! 应用自动更新：开关打开后在后台下载新版本，装不装由用户确认。
+//! 手动更新。只有用户明确请求时才查询或下载版本。
 //!
 //! 下载好的安装包放在进程级缓存里，不放在前端：轻量模式会销毁主窗口，React 状态跟着没了，
 //! 后台下好的包不能跟着丢。主窗口重建后用 [`status`] 取回「已下载、待安装」。
@@ -9,7 +9,6 @@
 use crate::sync_utils::MutexExt;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
-use std::time::Duration;
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
@@ -18,11 +17,6 @@ use tauri_plugin_updater::{Update, Updater, UpdaterExt};
 /// 待安装的版本变了就发给前端：载荷是 `Option<ReadyUpdate>`，`null` 表示缓存作废了
 /// （版本被撤回），提示要收起。
 pub const UPDATE_READY_EVENT: &str = "app-update-ready";
-
-/// 启动后第一次检查的延迟：避开启动时的接管、导入等重活。
-const FIRST_CHECK_DELAY: Duration = Duration::from_secs(60);
-/// CC Switch 常驻托盘，一挂就是几天；只在启动时查一次，这个开关就形同虚设。
-const CHECK_INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);
 
 struct PendingUpdate {
     update: Update,
@@ -225,27 +219,6 @@ pub async fn download_latest(app: &AppHandle) -> Result<Option<ReadyUpdate>, Str
     let _ = app.emit(UPDATE_READY_EVENT, Some(&ready_update));
     crate::tray::refresh_tray_menu(app);
     Ok(Some(ready_update))
-}
-
-/// 开关打开时，启动一分钟后检查一次，之后每 6 小时一次。
-///
-/// 开发构建不跑：dev 和正式版共用 `~/.onebridge/settings.json`，开着开关的话每次 `pnpm dev`
-/// 都会下一遍正式安装包，而 dev 二进制根本装不了。需要时在关于页手动触发。
-pub fn spawn_background_loop(app: AppHandle) {
-    if cfg!(debug_assertions) {
-        return;
-    }
-    tauri::async_runtime::spawn(async move {
-        tokio::time::sleep(FIRST_CHECK_DELAY).await;
-        loop {
-            if enabled() && auto_install_supported() {
-                if let Err(e) = download_latest(&app).await {
-                    log::warn!("自动更新下载失败: {e}");
-                }
-            }
-            tokio::time::sleep(CHECK_INTERVAL).await;
-        }
-    });
 }
 
 #[cfg(test)]

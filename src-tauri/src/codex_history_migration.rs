@@ -52,11 +52,9 @@ pub(crate) fn lock_history_op_for_backup_cleanup() -> std::sync::MutexGuard<'sta
 /// Codex 内建默认 provider id：config.toml 没有 `model_provider` 键时会话归入此桶。
 /// 官方订阅（ChatGPT OAuth / OpenAI API key）的历史会话都记录这个 id。
 const OFFICIAL_OPENAI_CODEX_MODEL_PROVIDER_ID: &str = "openai";
-const LEGACY_CC_SWITCH_CODEX_MODEL_PROVIDER_ID: &str = "ccswitch";
 // If a Codex preset ever used a temporary routing key, keep that old key here
 // so local history can be bucketed under the current custom provider id.
 const CC_SWITCH_LEGACY_CODEX_MODEL_PROVIDER_IDS: &[&str] = &[
-    LEGACY_CC_SWITCH_CODEX_MODEL_PROVIDER_ID,
     "aicodemirror",
     "aicoding",
     "aigocode",
@@ -951,9 +949,10 @@ fn migration_backup_root(migration_name: &str) -> PathBuf {
 }
 
 fn is_known_cc_switch_legacy_codex_model_provider_id(provider_id: &str) -> bool {
-    CC_SWITCH_LEGACY_CODEX_MODEL_PROVIDER_IDS
-        .iter()
-        .any(|known| known.eq_ignore_ascii_case(provider_id))
+    crate::legacy_format::is_namespace(provider_id)
+        || CC_SWITCH_LEGACY_CODEX_MODEL_PROVIDER_IDS
+            .iter()
+            .any(|known| known.eq_ignore_ascii_case(provider_id))
 }
 
 fn legacy_codex_model_provider_id_from_normalized_config(config_text: &str) -> Option<String> {
@@ -963,7 +962,7 @@ fn legacy_codex_model_provider_id_from_normalized_config(config_text: &str) -> O
         .and_then(|item| item.as_str())
         .map(str::trim)?;
     if provider_id != CC_SWITCH_CODEX_MODEL_PROVIDER_ID
-        && provider_id != LEGACY_CC_SWITCH_CODEX_MODEL_PROVIDER_ID
+        && !crate::legacy_format::is_namespace(provider_id)
     {
         return None;
     }
@@ -1639,13 +1638,13 @@ base_url = "https://aihubmix.example/v1"
                 None,
             ),
             Provider::with_id(
-                "legacy-ccswitch".to_string(),
-                "Legacy CC Switch".to_string(),
+                "legacy-aicodemirror".to_string(),
+                "Legacy Mirror".to_string(),
                 serde_json::json!({
                     "auth": {},
-                    "config": r#"model_provider = "ccswitch"
+                    "config": r#"model_provider = "aicodemirror"
 
-[model_providers.ccswitch]
+[model_providers.aicodemirror]
 name = "AIHubMix"
 base_url = "https://aihubmix.example/v1"
 "#
@@ -1713,7 +1712,7 @@ base_url = "https://proxy.example/v1"
         let source_provider_ids = collect_source_model_provider_ids(&db).expect("collect ids");
         assert_eq!(
             source_provider_ids,
-            source_ids(&["aihubmix", "ccswitch", "rightcode"])
+            source_ids(&["aicodemirror", "aihubmix", "rightcode"])
         );
 
         let session_dir = codex_dir.join("sessions/2026/05/28");
@@ -1724,7 +1723,7 @@ base_url = "https://proxy.example/v1"
             concat!(
                 "{\"type\":\"session_meta\",\"payload\":{\"id\":\"s1\",\"model_provider\":\"rightcode\"}}\n",
                 "{\"type\":\"session_meta\",\"payload\":{\"id\":\"s2\",\"model_provider\":\"aihubmix\"}}\n",
-                "{\"type\":\"session_meta\",\"payload\":{\"id\":\"s3\",\"model_provider\":\"ccswitch\"}}\n",
+                "{\"type\":\"session_meta\",\"payload\":{\"id\":\"s3\",\"model_provider\":\"aicodemirror\"}}\n",
                 "{\"type\":\"session_meta\",\"payload\":{\"id\":\"s4\",\"model_provider\":\"my-private-relay\"}}\n",
                 "{\"type\":\"session_meta\",\"payload\":{\"id\":\"s5\",\"model_provider\":\"openai\"}}\n",
                 "{\"type\":\"session_meta\",\"payload\":{\"id\":\"s6\",\"model_provider\":\"custom\"}}\n",
@@ -1759,7 +1758,7 @@ base_url = "https://proxy.example/v1"
             INSERT INTO threads (id, model_provider) VALUES
                 ('rightcode-thread', 'rightcode'),
                 ('aihubmix-thread', 'aihubmix'),
-                ('ccswitch-thread', 'ccswitch'),
+                ('aicodemirror-thread', 'aicodemirror'),
                 ('manual-thread', 'my-private-relay'),
                 ('openai-thread', 'openai'),
                 ('custom-thread', 'custom');",
@@ -1808,7 +1807,7 @@ base_url = "https://proxy.example/v1"
                     .map(String::as_str)
                     .collect::<Vec<_>>()
             ),
-            source_ids(&["legacy-ccswitch", "rightcode"])
+            source_ids(&["legacy-aicodemirror", "rightcode"])
         );
 
         let config_provider_id = |provider_id: &str| -> String {
@@ -1835,17 +1834,18 @@ base_url = "https://proxy.example/v1"
             .and_then(|value| value.get("aihubmix"))
             .is_none());
 
-        let ccswitch_config: toml::Value =
-            toml::from_str(&config_provider_id("legacy-ccswitch")).expect("parse ccswitch config");
+        let aicodemirror_config: toml::Value =
+            toml::from_str(&config_provider_id("legacy-aicodemirror"))
+                .expect("parse aicodemirror config");
         assert_eq!(
-            ccswitch_config
+            aicodemirror_config
                 .get("model_provider")
                 .and_then(|value| value.as_str()),
             Some("custom")
         );
-        assert!(ccswitch_config
+        assert!(aicodemirror_config
             .get("model_providers")
-            .and_then(|value| value.get("ccswitch"))
+            .and_then(|value| value.get("aicodemirror"))
             .is_none());
 
         let manual_config: toml::Value =
@@ -2608,14 +2608,21 @@ model_provider = "my-private-relay"
     }
 
     #[test]
-    fn collects_legacy_ccswitch_provider_id_from_stored_config() {
+    fn current_provider_id_is_not_a_legacy_history_source() {
+        assert!(!is_known_cc_switch_legacy_codex_model_provider_id(
+            "onebridge"
+        ));
+    }
+
+    #[test]
+    fn collects_legacy_provider_id_from_stored_config() {
         let db = Database::memory().expect("memory db");
         let mut provider = Provider::with_id(
             "generated-uuid".to_string(),
             "Legacy Stable".to_string(),
             serde_json::json!({
                 "auth": {},
-                "config": "model_provider = \"ccswitch\"\n\n[model_providers.ccswitch]\nname = \"AIHubMix\"\nbase_url = \"https://aihubmix.example/v1\""
+                "config": "model_provider = \"aicodemirror\"\n\n[model_providers.aicodemirror]\nname = \"AIHubMix\"\nbase_url = \"https://aihubmix.example/v1\""
             }),
             None,
         );
@@ -2625,8 +2632,8 @@ model_provider = "my-private-relay"
             .expect("save provider");
 
         let ids = collect_source_model_provider_ids(&db).expect("collect ids");
-        assert!(ids.contains("ccswitch"));
-        assert!(ids.contains("aihubmix"));
+        assert!(ids.contains("aicodemirror"));
+        assert!(!ids.contains("onebridge"));
         assert!(!ids.contains("generated-uuid"));
     }
 
@@ -2712,16 +2719,16 @@ model = "gpt-5.4"
     }
 
     #[test]
-    fn migrates_legacy_ccswitch_provider_template_to_custom() {
+    fn migrates_legacy_aicodemirror_provider_template_to_custom() {
         let db = Database::memory().expect("memory db");
         let provider = Provider::with_id(
-            "legacy-ccswitch".to_string(),
-            "Legacy CC Switch".to_string(),
+            "legacy-aicodemirror".to_string(),
+            "Legacy Mirror".to_string(),
             serde_json::json!({
                 "auth": {},
-                "config": r#"model_provider = "ccswitch"
+                "config": r#"model_provider = "aicodemirror"
 
-[model_providers.ccswitch]
+[model_providers.aicodemirror]
 name = "AIHubMix"
 base_url = "https://aihubmix.example/v1"
 "#
@@ -2734,11 +2741,11 @@ base_url = "https://aihubmix.example/v1"
         let (outcome, _backup_dir) = migrate_provider_templates_for_test(&db);
         assert_eq!(
             outcome.migrated_provider_ids,
-            vec!["legacy-ccswitch".to_string()]
+            vec!["legacy-aicodemirror".to_string()]
         );
 
         let saved = db
-            .get_provider_by_id("legacy-ccswitch", &AppType::Codex)
+            .get_provider_by_id("legacy-aicodemirror", &AppType::Codex)
             .expect("get provider")
             .expect("provider exists");
         let config_text = saved
@@ -2756,7 +2763,7 @@ base_url = "https://aihubmix.example/v1"
         );
         assert!(parsed
             .get("model_providers")
-            .and_then(|value| value.get("ccswitch"))
+            .and_then(|value| value.get("aicodemirror"))
             .is_none());
         assert_eq!(
             parsed

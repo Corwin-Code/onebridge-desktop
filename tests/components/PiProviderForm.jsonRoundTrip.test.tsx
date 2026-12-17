@@ -534,7 +534,7 @@ describe("PiProviderForm JSON sync and native round-trip", () => {
           },
         },
       ],
-      nativeOptionNotExposedByCcSwitch: {
+      nativeOptionNotExposedByOneBridge: {
         enabled: true,
         value: 3,
       },

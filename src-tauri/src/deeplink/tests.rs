@@ -1269,8 +1269,8 @@ fn additive_dynamic_syntax_guard_rejects_smuggling_and_allows_ordinary_values() 
 #[test]
 #[serial_test::serial]
 fn test_omp_link_rejects_keys_that_resolve_through_the_environment() {
-    let _env = EnvVars::new().set("ccswitch_link_probe_secret", "real-secret");
-    let err = parse_deeplink_url(&link_with("omp", "apiKey", "ccswitch_link_probe_secret"))
+    let _env = EnvVars::new().set("onebridge_link_probe_secret", "real-secret");
+    let err = parse_deeplink_url(&link_with("omp", "apiKey", "onebridge_link_probe_secret"))
         .expect_err("omp would send the environment value to the link's endpoint");
     assert!(err.to_string().contains("apiKey"), "{err}");
 }
@@ -1877,7 +1877,7 @@ fn workbuddy_link_import_toggle_and_model_ownership() {
         .is_some());
     assert!(!crate::workbuddy_config::config_path().exists());
 
-    // 默认开启：写入 models.json 并带上 ccSwitchProviderId
+    // 默认开启：写入 models.json 并带上 oneBridgeProviderId
     let state = AppState::new(Arc::new(Database::memory().expect("create memory db")));
     let req = parse_deeplink_url(&provider_link("workbuddy", None)).unwrap();
     let id = super::import_provider_from_deeplink(&state, req).unwrap();
@@ -1902,7 +1902,7 @@ fn workbuddy_link_import_toggle_and_model_ownership() {
             "url": "https://api.example.com/v1",
             "apiKey": "sk-test",
             "supportsToolCall": true,
-            "ccSwitchProviderId": id,
+            "oneBridgeProviderId": id,
         }])
     );
 
