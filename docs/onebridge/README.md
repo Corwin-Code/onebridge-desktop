@@ -6,7 +6,7 @@
 
 ## 服务端契约
 
-基础控制面使用 draft.2，桌面认证使用 draft.3，三工具通过 `OneBridge-Contract: 0.1.0-draft.4` 协商。公开目录使用 model_catalog 1.1.0。四个 OpenAPI 3.1.1 快照的提交、路径和摘要由契约锁固定。WorkBuddy 向其原生 Chat Completions 入口发送请求，再由网关转换为 Responses。[契约锁](../../contracts/onebridge/lock.json) · [服务端交接与协议测试](https://github.com/Corwin-Code/onebridge-server/blob/main/docs/onebridge/README.md)
+设备接管以契约锁顶层的 draft.4 版本构建请求头和校验账户响应。draft.2 仅保留为旧版快照，桌面认证仍独立使用 draft.3。公开目录使用 model_catalog 1.1.0。四个 OpenAPI 3.1.1 快照的提交、路径和摘要由契约锁固定。WorkBuddy 向其原生 Chat Completions 入口发送请求，再由网关转换为 Responses。[契约锁](../../contracts/onebridge/lock.json) · [服务端交接与协议测试](https://github.com/Corwin-Code/onebridge-server/blob/main/docs/onebridge/README.md)
 
 ## 改动入口与 PR 4 验收
 

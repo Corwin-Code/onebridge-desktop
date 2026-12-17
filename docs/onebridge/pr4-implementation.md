@@ -1,6 +1,6 @@
 # PR 4 实施与验收 · 登录、原生接入与三端界面
 
-本版使用 `onebridge_desktop.html`，SHA-256 为 `6fc9fa992c4b345ff87a0cb757919f267f7a608432c540628b977f0f6442a018`。暖米白窗口支持简洁与专业模式，数据和操作由 Tauri IPC 提供。官网预览使用同一份窗口构建。登录沿用 draft.3，WorkBuddy 通过 draft.4 接入。[契约锁](../../contracts/onebridge/lock.json)
+本版使用 `onebridge_desktop.html`，SHA-256 为 `6fc9fa992c4b345ff87a0cb757919f267f7a608432c540628b977f0f6442a018`。暖米白窗口支持简洁与专业模式，数据和操作由 Tauri IPC 提供。官网预览仅在 `?preview` 模式渲染展示外框，Tauri 使用原生窗口和独立滚动的内容区。登录沿用 draft.3，三个工具的账户资料和设备接管统一使用 draft.4。[契约锁](../../contracts/onebridge/lock.json)
 
 ## 历史认证与接管计划
 
