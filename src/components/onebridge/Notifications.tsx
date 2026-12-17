@@ -4,6 +4,7 @@ import {
   ArrowUpRight,
   Bell,
   BellOff,
+  Cloud,
   CheckCheck,
   Layers,
   Stethoscope,
@@ -50,10 +51,19 @@ export function GatewayAndInbox({ d }: { d: Desktop }) {
   const edge = d.edge ?? (catalog === undefined ? undefined : !!catalog);
   const label =
     edge === undefined
-      ? t("正在连接", "Connecting")
+      ? t(
+          "正在连接云端网关 · 点击快速测速",
+          "Connecting to the gateway · Click to test latency",
+        )
       : edge
-        ? t("直连正常", "Connected")
-        : t("连接异常", "Disconnected");
+        ? t(
+            "云端网关直连正常 · 点击快速测速",
+            "Gateway connected · Click to test latency",
+          )
+        : t(
+            "云端网关连接异常 · 点击重新测速",
+            "Gateway disconnected · Click to retry",
+          );
   const title = t("通知中心", "Notifications");
   const amount = session.summary?.available_units;
   const low =
@@ -161,17 +171,6 @@ export function GatewayAndInbox({ d }: { d: Desktop }) {
   }
   return (
     <div className="ob-actions">
-      <button
-        className="ob-gateway"
-        disabled={d.busy}
-        onClick={() => d.ping()}
-        data-health={edge === undefined ? "unknown" : edge ? "ok" : "offline"}
-        aria-label={label + " · " + t("刷新连接", "Refresh connection")}
-        title={label + " · " + t("刷新连接", "Refresh connection")}
-      >
-        <i />
-        <span>{label}</span>
-      </button>
       <Popover.Root open={open} onOpenChange={toggle}>
         <Popover.Trigger
           aria-label={title}
@@ -179,7 +178,7 @@ export function GatewayAndInbox({ d }: { d: Desktop }) {
           className="ob-bell"
           data-unread={unread}
         >
-          <Bell size={16} />
+          <Bell size={17} />
           {unread && <i aria-label={t("有未读通知", "Unread notifications")} />}
         </Popover.Trigger>
         <Popover.Portal>
@@ -252,6 +251,17 @@ export function GatewayAndInbox({ d }: { d: Desktop }) {
           </Popover.Content>
         </Popover.Portal>
       </Popover.Root>
+      <button
+        className="ob-gateway"
+        disabled={d.busy}
+        onClick={() => d.ping()}
+        data-health={edge === undefined ? "unknown" : edge ? "ok" : "offline"}
+        aria-label={label}
+        title={label}
+      >
+        <Cloud size={17} />
+        <i aria-hidden="true" />
+      </button>
     </div>
   );
 }

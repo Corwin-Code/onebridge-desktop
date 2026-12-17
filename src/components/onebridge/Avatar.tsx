@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Upload } from "lucide-react";
+import { Camera } from "lucide-react";
 import type { Desktop } from "../OneBridgeExperience";
 
 const types = ["image/png", "image/jpeg", "image/webp"];
@@ -90,7 +90,18 @@ export function AvatarEditor({ d }: { d: Desktop }) {
   }
   return (
     <div className="ob-avatar">
-      <Avatar prefs={prefs} />
+      <button
+        type="button"
+        className="ob-avatar-edit"
+        aria-label={t("上传头像", "Upload photo")}
+        title={t("上传头像", "Upload photo")}
+        onClick={() => input.current?.click()}
+      >
+        <Avatar prefs={prefs} />
+        <span className="ob-camera">
+          <Camera size={17} />
+        </span>
+      </button>
       <input
         hidden
         type="file"
@@ -102,10 +113,6 @@ export function AvatarEditor({ d }: { d: Desktop }) {
           if (file) void change(file);
         }}
       />
-      <button className="v-btn" onClick={() => input.current?.click()}>
-        <Upload />
-        {t("上传头像", "Upload photo")}
-      </button>
       {prefs.user.avatar && (
         <button className="v-link" onClick={() => void change()}>
           {t("恢复默认", "Reset")}

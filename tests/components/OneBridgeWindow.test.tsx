@@ -110,7 +110,12 @@ beforeEach(async () => {
   offer25 = false;
   mock.catalog.mockReturnValue(catalog);
   mock.skills.mockResolvedValue([
-    { id: "sample", name: "Review", apps: { codex: true } },
+    {
+      id: "sample",
+      name: "Review",
+      directory: "review",
+      apps: { codex: true },
+    },
   ]);
   mock.prompts.mockResolvedValue({});
   mock.invoke.mockImplementation(
@@ -252,6 +257,148 @@ async function start() {
   await screen.findByText("¥1.99");
 }
 describe("native OneBridge window", () => {
+  it("keeps a single page title and the right toolbar on every page", async () => {
+    await start();
+    const header = document.querySelector(".ob-page-head");
+    expect(
+      [...document.querySelectorAll("header.v-top button")].map(
+        (b) => b.className,
+      ),
+    ).toEqual(["ob-search", "ob-bell", "ob-gateway"]);
+    expect(document.querySelector(".ob-gateway")?.textContent).toBe("");
+    for (const title of [
+      "模型与价目",
+      "扩展与技能",
+      "用量与账单",
+      "我的工具",
+    ]) {
+      click(title);
+      expect(document.querySelector(".ob-page-head")).toBe(header);
+      expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(title);
+      expect(header?.querySelector("p")?.textContent).toBeTruthy();
+    }
+    click("在线咨询");
+    await waitFor(() =>
+      expect(mock.invoke).toHaveBeenCalledWith("open_external", {
+        url: "https://onebridge.site/pricing?chat=1",
+      }),
+    );
+    expect(actions("ping")).toEqual([]);
+  });
+  it.each([
+    ["999999999", "true"],
+    ["1000000000", "false"],
+    ["1000000001", "false"],
+  ])(
+    "uses unrounded balance %s for the separate top-up action",
+    async (units, low) => {
+      balance = units;
+      render(<OneBridgeWindow />);
+      await waitFor(() =>
+        expect(button("充值").getAttribute("data-low")).toBe(low),
+      );
+      click("充值");
+      await screen.findByRole("dialog");
+      expect(document.querySelector(".ob-pop")).toBeNull();
+      expect(screen.getByText("¥25")).toBeTruthy();
+      expect(actions("order")).toEqual([]);
+    },
+  );
+  it("opens a language flyout through hover and keyboard and keeps only three settings tabs", async () => {
+    await start();
+    click("我的账户");
+    fireEvent.mouseEnter(button("语言"));
+    expect(
+      within(screen.getByRole("group", { name: "语言" })).getAllByRole(
+        "button",
+      ),
+    ).toHaveLength(4);
+    fireEvent.keyDown(button("语言"), { key: "Escape" });
+    expect(screen.queryByText("English")).toBeNull();
+    click("语言");
+    click("English");
+    await screen.findByRole("button", { name: "My account" });
+    expect(mock.invoke).toHaveBeenCalledWith("save_settings", {
+      settings: expect.objectContaining({ language: "en" }),
+    });
+    click("My account");
+    click(/^Settings/);
+    const dialog = within(screen.getByRole("dialog"));
+    expect(
+      within(dialog.getByRole("navigation")).getAllByRole("button"),
+    ).toHaveLength(3);
+    expect(dialog.queryByText("Language")).toBeNull();
+    expect(
+      dialog.getByRole("button", { name: "Upload photo" }).textContent,
+    ).not.toContain("Upload photo");
+    expect(dialog.queryByText("Web console")).toBeNull();
+    expect(dialog.getByRole("button", { name: "Dark" })).toBeTruthy();
+  });
+  it("shows counts and restores only the selected skill targets", async () => {
+    let active = true;
+    mock.skills.mockImplementation(async () => [
+      {
+        id: "sample",
+        name: "Review",
+        directory: "review",
+        apps: { codex: active },
+      },
+    ]);
+    mock.apply.mockImplementation(async (_id, _app, next) => {
+      active = next;
+      return true;
+    });
+    await start();
+    click("扩展与技能");
+    await screen.findByRole("tab", { name: "Skills (1)" });
+    await screen.findByRole("tab", { name: "MCP 服务 (1)" });
+    const toggle = () => screen.getByRole("switch", { name: "Review" });
+    expect(screen.getByText("review/SKILL.md")).toBeTruthy();
+    fireEvent.click(toggle());
+    await waitFor(() =>
+      expect(toggle().getAttribute("aria-checked")).toBe("false"),
+    );
+    fireEvent.click(toggle());
+    await waitFor(() =>
+      expect(toggle().getAttribute("aria-checked")).toBe("true"),
+    );
+    expect(mock.apply.mock.calls).toEqual([
+      ["sample", "codex", false],
+      ["sample", "codex", true],
+    ]);
+    fireEvent.click(screen.getByRole("tab", { name: "MCP 服务 (1)" }));
+    fireEvent.click(screen.getByRole("switch", { name: "filesystem" }));
+    await waitFor(() =>
+      expect(actions("sync_codex_mcp")).toEqual([
+        { action: "sync_codex_mcp", server_id: "id", enabled: false },
+      ]),
+    );
+  });
+  it("preserves prompt confirmation and per-tool editing under applicability", async () => {
+    const prompt = {
+      id: "p",
+      name: "Draft",
+      content: "Write a brief",
+      enabled: false,
+    };
+    mock.prompts.mockImplementation(async (app) =>
+      app === "claude" ? { p: prompt } : {},
+    );
+    await start();
+    click("扩展与技能");
+    fireEvent.click(await screen.findByRole("tab", { name: "提示词 (1)" }));
+    expect(button("复制")).toBeTruthy();
+    click(/适用：Claude/);
+    expect(screen.getAllByRole("checkbox")).toHaveLength(3);
+    fireEvent.keyDown(document, { key: "Escape" });
+    fireEvent.click(screen.getByRole("switch", { name: "Draft" }));
+    expect(mock.enable).not.toHaveBeenCalled();
+    click("确认");
+    await waitFor(() =>
+      expect(mock.enable).toHaveBeenCalledWith("claude", "p"),
+    );
+    expect(mock.upsert).not.toHaveBeenCalled();
+  });
   it("has a single account area, no preview shell and only the three tool cards", async () => {
     await start();
     expect(screen.getAllByRole("article")).toHaveLength(3);
@@ -277,7 +424,7 @@ describe("native OneBridge window", () => {
     click("线路与自备 Key");
     expect(screen.getAllByRole("tab")).toHaveLength(3);
     expect(screen.queryByRole("dialog")).toBeNull();
-    click("添加自备 Key");
+    click("添加自备 Key 线路");
     expect(screen.getByLabelText("API Key").getAttribute("type")).toBe(
       "password",
     );
@@ -374,11 +521,15 @@ describe("native OneBridge window", () => {
       "check_for_updates",
     );
     reachable = false;
-    click(/直连正常 · 刷新连接/);
-    await screen.findByRole("button", { name: /连接异常 · 刷新连接/ });
+    click(/云端网关直连正常 · 点击快速测速/);
+    await screen.findByRole("button", {
+      name: /云端网关连接异常 · 点击重新测速/,
+    });
     reachable = true;
-    click(/连接异常 · 刷新连接/);
-    await screen.findByRole("button", { name: /直连正常 · 刷新连接/ });
+    click(/云端网关连接异常 · 点击重新测速/);
+    await screen.findByRole("button", {
+      name: /云端网关直连正常 · 点击快速测速/,
+    });
     expect(actions("ping")).toEqual(
       Array(2).fill({ action: "ping", tool: null }),
     );
@@ -389,8 +540,10 @@ describe("native OneBridge window", () => {
     render(<OneBridgeWindow />);
     await screen.findByRole("button", { name: "登录" });
     mock.refresh.mockResolvedValueOnce(false);
-    click(/直连正常 · 刷新连接/);
-    await screen.findByRole("button", { name: /连接异常 · 刷新连接/ });
+    click(/云端网关直连正常 · 点击快速测速/);
+    await screen.findByRole("button", {
+      name: /云端网关连接异常 · 点击重新测速/,
+    });
     expect(mock.refresh).toHaveBeenCalledTimes(1);
     expect(actions("ping")).toHaveLength(0);
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -399,7 +552,7 @@ describe("native OneBridge window", () => {
     balance = "20000";
     const view = render(<OneBridgeWindow />);
     await screen.findByText("¥0.00");
-    click("环境诊断 Doctor");
+    click("环境诊断");
     await screen.findByText("OPENAI_BASE_URL");
     click("关闭");
     click("通知中心");
@@ -436,7 +589,7 @@ describe("native OneBridge window", () => {
     await start();
     click("我的账户");
     click(/^设置/);
-    await screen.findByText("上传头像");
+    await screen.findByRole("button", { name: "上传头像" });
     expect(document.querySelectorAll(".ob-face img")).toHaveLength(2);
     click("恢复默认");
     expect(localStorage.getItem(key)).toBeNull();
@@ -510,16 +663,16 @@ describe("native OneBridge window", () => {
     await waitFor(() =>
       expect(mock.apply).toHaveBeenCalledWith("sample", "workbuddy", true),
     );
-    fireEvent.click(screen.getByRole("tab", { name: "MCP 服务" }));
+    fireEvent.click(screen.getByRole("tab", { name: "MCP 服务 (1)" }));
     await screen.findByText("filesystem");
     expect(screen.getAllByRole("checkbox")).toHaveLength(3);
     fireEvent.click(screen.getByRole("checkbox", { name: "WorkBuddy" }));
     await waitFor(() =>
       expect(mock.toggle).toHaveBeenCalledWith("id", "workbuddy", true),
     );
-    fireEvent.click(screen.getByRole("tab", { name: "提示词" }));
+    fireEvent.click(screen.getByRole("tab", { name: "提示词 (0)" }));
     await screen.findByText("尚未添加提示词模板");
-    expect(mock.prompts.mock.calls.map(([k]) => k)).toEqual([
+    expect([...new Set(mock.prompts.mock.calls.map(([k]) => k))]).toEqual([
       "claude",
       "codex",
       "workbuddy",
@@ -574,7 +727,7 @@ describe("native OneBridge window", () => {
     const input = screen.getByLabelText("昵称");
     fireEvent.change(input, { target: { value: "Lin" } });
     expect(document.querySelector(".ob-name")?.textContent).toContain("Lin");
-    click("外观");
+    expect(screen.queryByText("外观")).toBeNull();
     click("深色");
     expect(document.documentElement.dataset.obScheme).toBe("dark");
     click("桌面应用");
@@ -587,9 +740,15 @@ describe("native OneBridge window", () => {
   });
   it("limits diagnostics to local metadata and the non-billable connection check", async () => {
     await start();
-    click("环境诊断 Doctor");
+    click("环境诊断");
     await screen.findByText("OPENAI_BASE_URL");
     expect(actions("ping")).toHaveLength(0);
+    expect(
+      screen.getByText("仅检查变量名与 PATH，不改动本地文件"),
+    ).toBeTruthy();
+    click("重新检测");
+    await waitFor(() => expect(actions("doctor")).toHaveLength(2));
+    await screen.findByText("刚刚检测");
     click("关闭");
     fireEvent.click(screen.getAllByText("测速")[0]);
     await screen.findByText(/设备连接正常/);
@@ -628,8 +787,9 @@ describe("native OneBridge window", () => {
     );
     await start();
     click("扩展与技能");
-    fireEvent.click(screen.getByRole("tab", { name: "提示词" }));
+    fireEvent.click(await screen.findByRole("tab", { name: "提示词 (1)" }));
     await screen.findByText("Doc");
+    click(/适用：Claude/);
     fireEvent.click(screen.getByRole("checkbox", { name: "Codex" }));
     expect(mock.upsert).not.toHaveBeenCalled();
     click("确认");

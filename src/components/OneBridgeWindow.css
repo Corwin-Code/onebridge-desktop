@@ -104,9 +104,7 @@ body,
 .v-file,
 .v-selection,
 .v-tool-bottom,
-.v-spending,
-.v-check,
-.v-extension {
+.v-spending {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -152,7 +150,6 @@ body,
 .v-pill,
 .v-icon,
 .v-trigger,
-.v-check span,
 .v-tag {
   display: inline-flex;
   align-items: center;
@@ -270,6 +267,7 @@ body,
   background: var(--mint);
   color: var(--green);
 }
+.v-pill.orange,
 .ob-v3 small.orange,
 .v-tag.orange {
   background: var(--tint);
@@ -289,8 +287,8 @@ body,
 .v-top {
   height: 44px;
   flex: none;
-  justify-content: space-between;
-  gap: 16px;
+  justify-content: flex-start;
+  gap: 10px;
   padding: 0 20px;
   border-bottom: 1px solid var(--line);
   z-index: 2;
@@ -436,8 +434,10 @@ body,
   border-radius: 8px;
 }
 .v-content {
-  max-width: 1024px;
-  margin: auto;
+  width: 100%;
+  max-width: 900px;
+  margin-inline: auto;
+  padding-bottom: 64px;
 }
 .v-content > * + * {
   margin-top: 20px;
@@ -456,23 +456,10 @@ body,
   border-bottom: 1px solid var(--soft);
   padding-block: 16px;
 }
-.v-bar {
-  padding: 16px 20px;
-  gap: 16px;
-}
-.v-bar .v-pill {
-  font-size: 12px;
-}
-.v-bar .v-btn,
+.ob-page-head .v-btn,
 .v-wallet .v-btn,
 .v-box > .v-btn.ob-solid {
   padding-block: 8px;
-}
-.v-bar .v-btn.teal {
-  padding-inline: 16px;
-}
-.v-bar .canvas svg {
-  color: var(--dim);
 }
 .v-tool {
   padding: 16px;
@@ -614,15 +601,13 @@ body,
 
 .v-wallet,
 .v-usage > li,
-.v-route,
-.v-template {
+.v-route {
   display: flex;
   justify-content: space-between;
   gap: 16px;
 }
 .v-wallet,
-.v-route,
-.v-template {
+.v-route {
   flex-direction: column;
 }
 .v-wallet {
@@ -632,7 +617,7 @@ body,
 .v-wallet > .v-between > div > span:first-child {
   display: block;
 }
-.v-wallet h1 {
+.v-wallet h2 {
   color: var(--ink);
   margin-top: 6px;
 }
@@ -758,9 +743,7 @@ body,
   color: var(--dim);
   font-size: 11px;
 }
-.v-route,
-.v-extension,
-.v-template {
+.v-route {
   padding: 16px;
 }
 .v-route.current {
@@ -780,35 +763,6 @@ body,
 }
 .v-route .v-between > strong {
   font-size: 11px;
-}
-.v-extension .v-row {
-  gap: 12px;
-}
-.v-check {
-  color: var(--dim);
-  gap: 5px;
-}
-.v-check span {
-  width: 15px;
-  height: 15px;
-  background: var(--card);
-  border: 1px solid var(--edge);
-  border-radius: 4px;
-}
-.v-check[aria-checked="true"] span {
-  border-color: var(--green);
-  background: var(--green);
-  color: white;
-}
-.v-snippet {
-  background: var(--paper);
-  border: 1px solid var(--soft);
-  padding: 12px;
-  border-radius: 12px;
-  white-space: pre-wrap;
-  line-height: 1.65;
-  overflow-wrap: anywhere;
-  user-select: text;
 }
 .v-shade {
   position: fixed;
@@ -1046,9 +1000,7 @@ body,
     flex-basis: 100%;
   }
   .v-card-heading,
-  .v-bar,
   .v-tool-head,
-  .v-extension,
   .v-summary {
     flex-wrap: wrap;
   }
@@ -1059,7 +1011,6 @@ body,
   }
   .v-tool,
   .v-box,
-  .v-bar,
   .v-card-heading,
   .v-dialog .v-form {
     padding: 14px;
@@ -1077,8 +1028,7 @@ body,
     max-width: 100%;
   }
   .v-row,
-  .v-between,
-  .v-extension {
+  .v-between {
     flex-wrap: wrap;
   }
   .v-table,

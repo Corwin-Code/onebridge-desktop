@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
-import { Blocks, Check, Copy, Plus } from "lucide-react";
+import * as Popover from "@radix-ui/react-popover";
+import { useEffect, useState, type ReactNode } from "react";
+import { Blocks, Check, Copy, Plus, ChevronDown } from "lucide-react";
 import {
   skillsApi,
   type InstalledSkill,
@@ -18,9 +19,51 @@ import {
   type Desktop,
 } from "../OneBridgeExperience";
 
-export function Providers({ d }: { d: Desktop }) {
-  const { t } = d;
+import { Prices } from "./Billing";
+
+export function Models({ d }: { d: Desktop }) {
+  const { t, routes, showRoutes } = d;
   const [tool, setTool] = useState<Tool>("claude_code");
+  return (
+    <>
+      <div className="ob-section-bar">
+        <div className="ob-tabs">
+          <button aria-pressed={!routes} onClick={() => showRoutes(false)}>
+            {t("官方实时价目", "Live prices")}
+          </button>
+          <button aria-pressed={routes} onClick={() => showRoutes(true)}>
+            {t("线路与自备 Key", "Routes & keys")}
+          </button>
+        </div>
+        {routes && (
+          <button
+            className="v-btn ob-solid"
+            onClick={() => d.open({ kind: "provider", tool })}
+          >
+            <Plus />
+            {t("添加自备 Key 线路", "Add key route")}
+          </button>
+        )}
+      </div>
+      {routes ? (
+        <Providers d={d} tool={tool} setTool={setTool} />
+      ) : (
+        <Prices d={d} />
+      )}
+    </>
+  );
+}
+
+function Providers({
+  d,
+  tool,
+  setTool,
+}: {
+  d: Desktop;
+  tool: Tool;
+  setTool: (tool: Tool) => void;
+}) {
+  const { t } = d;
   const active = d.managed(tool)
     ? "onebridge"
     : (d.workspace[tool]?.route ?? "official");
@@ -95,26 +138,6 @@ export function Providers({ d }: { d: Desktop }) {
   }
   return (
     <>
-      <div className="v-between v-card v-box">
-        <div>
-          <div className="v-row">
-            <h1>{t("线路与自备 Key", "Routes & keys")}</h1>
-          </div>
-          <p>
-            {t(
-              "在 OneBridge 直连与官方 / 自备 API Key 之间无损切换，切换前自动备份快照。",
-              "Switch routes without losing your setup. Each change creates a snapshot.",
-            )}
-          </p>
-        </div>
-        <button
-          className="v-btn ob-solid"
-          onClick={() => d.open({ kind: "provider", tool })}
-        >
-          <Plus />
-          {t("添加自备 Key", "Add a key")}
-        </button>
-      </div>
       <div
         className="v-segments large"
         role="tablist"
@@ -248,20 +271,6 @@ export function ProviderForm({ d, tool }: { d: Desktop; tool: Tool }) {
   );
 }
 
-function targets(server: McpServer) {
-  return tools.filter((tool) => server.apps[appId[tool]]);
-}
-function lastTargets(server: McpServer) {
-  try {
-    const saved: unknown = JSON.parse(
-      localStorage.getItem("onebridge.mcp." + server.id) ?? "null",
-    );
-    if (Array.isArray(saved)) return tools.filter((k) => saved.includes(k));
-  } catch {
-    /* Use the three supported tools for new entries. */
-  }
-  return [...tools];
-}
 function commandLine(raw: string) {
   const tokens = raw.trim().match(/(?:[^\s"']+|"[^"]*"|'[^']*')+/g);
   if (
@@ -380,97 +389,111 @@ export function ExtensionForm({ d, mcp }: { d: Desktop; mcp: boolean }) {
 }
 
 type Template = Prompt & { tool: Tool };
-export function Extensions({ d }: { d: Desktop }) {
-  const { t } = d;
-  const [tab, select] = useState("skills");
-  const mcp = tab === "mcp";
-  const [skills, setSkills] = useState<InstalledSkill[]>([]);
-  const [found, discover] = useState<UnmanagedSkill[]>();
+type Section = "skills" | "mcp" | "prompts";
 
-  const [servers, setServers] = useState<McpServer[]>([]);
-  const [prompts, setPrompts] = useState<Template[]>([]);
-  const [failed, fail] = useState(false);
-  const [rev, bump] = useState(0);
-  useEffect(() => {
-    if (d.modal) return;
-    let current = true;
-    fail(false);
-    const read =
-      tab === "skills"
-        ? skillsApi.getInstalled().then((rows) => {
-            if (current) setSkills(rows);
-          })
-        : mcp
-          ? mcpApi.getAllServers().then((rows) => {
-              if (current) setServers(Object.values(rows));
-            })
-          : Promise.all(
-              tools.map(async (tool) =>
-                Object.values(await promptsApi.getPrompts(appId[tool])).map(
-                  (p) => ({ ...p, tool }),
-                ),
-              ),
-            ).then((groups) => {
-              if (current) setPrompts(groups.flat());
-            });
-    void read.catch(() => {
-      if (current) fail(true);
-    });
-    return () => {
-      current = false;
-    };
-  }, [d.modal, mcp, rev, tab]);
-  function sync(s: McpServer, next: Tool[]) {
-    void d.run(
-      async () => {
-        const prev = targets(s);
-        const all = new Set(next);
-        if (!next.length)
-          localStorage.setItem("onebridge.mcp." + s.id, JSON.stringify(prev));
-        try {
-          for (const k of tools)
-            if (all.has(k) !== prev.includes(k)) {
-              if (k === "codex_cli")
-                await call("sync_codex_mcp", {
-                  server_id: s.id,
-                  enabled: all.has(k),
-                });
-              else await mcpApi.toggleApp(s.id, appId[k], all.has(k));
-            }
-        } finally {
-          bump((n) => n + 1);
-          await d.refresh();
-        }
-      },
-      t("同步设置已更新", "Sync updated"),
-    );
-  }
-  const reload = () => bump((n) => n + 1);
-  const entries = prompts.filter(
-    (p, i) =>
-      prompts.findIndex((q) => p.content === q.content && p.name === q.name) ===
-      i,
+function ExtensionCard({
+  name,
+  description,
+  enabled,
+  busy,
+  toggle,
+  detail,
+  actions,
+}: {
+  name: string;
+  description: string;
+  enabled: boolean;
+  busy: boolean;
+  toggle: () => void;
+  detail: ReactNode;
+  actions: ReactNode;
+}) {
+  return (
+    <section className="v-card ob-extension" data-enabled={enabled}>
+      <div className="ob-extension-title">
+        <div>
+          <h3>{name}</h3>
+          <p>{description}</p>
+        </div>
+        <button
+          className="ob-toggle"
+          aria-label={name}
+          role="switch"
+          aria-checked={enabled}
+          disabled={busy}
+          onClick={toggle}
+        />
+      </div>
+      <div className="ob-extension-detail">
+        {detail}
+        <div className="ob-targets">{actions}</div>
+      </div>
+    </section>
   );
-  function checks(enabled: Tool[], toggle: (tool: Tool) => void) {
-    return tools.map((tool) => (
-      <button
-        key={tool}
-        role="checkbox"
-        className="v-check"
-        disabled={d.busy}
-        aria-checked={enabled.includes(tool)}
-        onClick={() => toggle(tool)}
-      >
-        <span>{enabled.includes(tool) && <Check size={12} />}</span>
-        {compact[tool]}
-      </button>
-    ));
+}
+
+function ToolTargets({
+  enabled,
+  busy,
+  toggle,
+}: {
+  enabled: Tool[];
+  busy: boolean;
+  toggle: (tool: Tool) => void;
+}) {
+  return (
+    <>
+      {tools.map((tool) => (
+        <button
+          key={tool}
+          type="button"
+          className="ob-target"
+          role="checkbox"
+          disabled={busy}
+          aria-checked={enabled.includes(tool)}
+          onClick={() => toggle(tool)}
+        >
+          {enabled.includes(tool) && <Check size={12} />}
+          {tool === "claude_code" ? "Claude" : compact[tool]}
+        </button>
+      ))}
+    </>
+  );
+}
+
+function selections(key: string, fallback: readonly Tool[]) {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(key) ?? "null");
+    if (Array.isArray(saved)) {
+      const targets = tools.filter((k) => saved.includes(k));
+      if (targets.length) return targets;
+    }
+  } catch {
+    /* Unavailable preferences should not block local sync. */
   }
-  function promptSync(p: Template, tool: Tool, existing?: Template) {
-    const enabled = existing?.enabled;
+  return [...fallback];
+}
+function remember(key: string, enabled: Tool[]) {
+  try {
+    localStorage.setItem(key, JSON.stringify(enabled));
+  } catch {
+    /* Optional restoration hints only. */
+  }
+}
+
+function TemplatedPrompt({ d, entries }: { d: Desktop; entries: Template[] }) {
+  const { t } = d;
+  const p = entries[0];
+  const active = entries.filter((e) => e.enabled);
+  const enabled = active.map((e) => e.tool);
+  const available = tools.filter((k) => entries.some((e) => e.tool === k));
+  const key = "onebridge.prompt." + p.tool + "." + p.id;
+  const labels = (list: Tool[]) =>
+    list.map((k) => (k === "claude_code" ? "Claude" : compact[k])).join(" · ");
+  function change(list: Tool[], on: boolean) {
     d.confirm(
-      enabled ? t("取消同步", "Disable sync") : t("启用同步", "Enable sync"),
-      compact[tool] +
+      on ? t("启用同步", "Enable sync") : t("取消同步", "Disable sync"),
+      labels(list) +
         " · " +
         p.name +
         "\n" +
@@ -480,37 +503,177 @@ export function Extensions({ d }: { d: Desktop }) {
         ),
       t("确认", "Confirm"),
       async () => {
-        const app = appId[tool];
-        const id = existing?.id ?? crypto.randomUUID();
-        if (existing) {
-          const current = (await promptsApi.getPrompts(app))[id];
-          if (
-            !current ||
-            current.name !== p.name ||
-            current.content !== p.content ||
-            current.enabled !== enabled
-          )
-            throw Error("配置已发生变化");
-          if (enabled) {
+        // Recheck every target before replacing a tool's current prompt.
+        const updates = await Promise.all(
+          list.map(async (tool) => {
+            const app = appId[tool];
+            const previous =
+              entries.find((x) => x.tool === tool && x.enabled) ??
+              entries.find((x) => x.tool === tool);
+            const id = previous?.id ?? crypto.randomUUID();
+            const current = (await promptsApi.getPrompts(app))[id];
+            if (
+              previous &&
+              (!current ||
+                current.name !== p.name ||
+                current.content !== p.content ||
+                current.enabled !== previous.enabled)
+            )
+              throw Error("配置已发生变化");
+            return { app, id, current };
+          }),
+        );
+        for (const { app, id, current } of updates) {
+          if (!current) {
+            const now = Date.now();
+            await promptsApi.upsertPrompt(app, id, {
+              id,
+              name: p.name,
+              content: p.content,
+              enabled: false,
+              createdAt: now,
+              updatedAt: now,
+            });
+          }
+          if (on) await promptsApi.enablePrompt(app, id);
+          else if (current)
             await promptsApi.upsertPrompt(app, id, {
               ...current,
               enabled: false,
             });
-            return;
-          }
-        } else {
-          const now = Date.now();
-          await promptsApi.upsertPrompt(app, id, {
-            id,
-            name: p.name,
-            content: p.content,
-            enabled: false,
-            createdAt: now,
-            updatedAt: now,
-          });
         }
-        await promptsApi.enablePrompt(app, id);
+        if (!on && enabled.every((k) => list.includes(k)))
+          remember(key, enabled);
       },
+    );
+  }
+  const selected = enabled.length
+    ? enabled
+    : selections(key, available).filter((k) => available.includes(k));
+  const targets = selected.length ? selected : available;
+  const caption = t("适用：", "Applies to: ") + labels(targets);
+  return (
+    <ExtensionCard
+      name={p.name}
+      description={p.description || p.content}
+      busy={d.busy}
+      enabled={!!enabled.length}
+      toggle={() => change(targets, !enabled.length)}
+      detail={
+        <Popover.Root>
+          <Popover.Trigger className="ob-apply" title={caption}>
+            {caption}
+            <ChevronDown size={13} />
+          </Popover.Trigger>
+          <Popover.Portal>
+            <Popover.Content
+              className="ob-v3 ob-targets ob-prompt-tools"
+              sideOffset={6}
+              collisionPadding={8}
+            >
+              <ToolTargets
+                enabled={enabled}
+                busy={d.busy}
+                toggle={(tool) => change([tool], !enabled.includes(tool))}
+              />
+            </Popover.Content>
+          </Popover.Portal>
+        </Popover.Root>
+      }
+      actions={
+        <button className="v-link" onClick={() => void d.copy(p.content)}>
+          <Copy size={14} />
+          {t("复制", "Copy")}
+        </button>
+      }
+    />
+  );
+}
+
+export function Extensions({ d }: { d: Desktop }) {
+  const { t } = d;
+  const [tab, select] = useState<Section>("skills");
+  const mcp = tab === "mcp";
+  const [skills, setSkills] = useState<InstalledSkill[]>([]);
+  const [found, discover] = useState<UnmanagedSkill[]>();
+  const [servers, setServers] = useState<McpServer[]>([]);
+  const [prompts, setPrompts] = useState<Template[]>([]);
+  const [failed, fail] = useState<Partial<Record<Section, boolean>>>({});
+  const [rev, bump] = useState(0);
+  const reload = () => bump((n) => n + 1);
+  useEffect(() => {
+    if (d.modal) return;
+    let current = true;
+    // Counts cover all tabs. A failure only invalidates the relevant list.
+    function read<T>(
+      section: Section,
+      request: Promise<T>,
+      save: (rows: T) => void,
+    ) {
+      void request
+        .then((rows) => {
+          if (!current) return;
+          save(rows);
+          fail((old) => ({ ...old, [section]: false }));
+        })
+        .catch(() => {
+          if (current) fail((old) => ({ ...old, [section]: true }));
+        });
+    }
+    read("skills", skillsApi.getInstalled(), setSkills);
+    read(
+      "mcp",
+      mcpApi.getAllServers().then((rows) => Object.values(rows)),
+      setServers,
+    );
+    read(
+      "prompts",
+      Promise.all(
+        tools.map(async (tool) =>
+          Object.values(await promptsApi.getPrompts(appId[tool])).map((p) => ({
+            ...p,
+            tool,
+          })),
+        ),
+      ).then((groups) => groups.flat()),
+      setPrompts,
+    );
+    return () => {
+      current = false;
+    };
+  }, [d.modal, rev]);
+  const groups = new Map<string, Template[]>();
+  for (const p of prompts) {
+    const id = JSON.stringify([p.name, p.content]);
+    const group = groups.get(id) ?? [];
+    group.push(p);
+    groups.set(id, group);
+  }
+
+  function sync(
+    kind: "skill" | "mcp",
+    id: string,
+    enabled: Tool[],
+    next: Tool[],
+  ) {
+    void d.run(
+      async () => {
+        try {
+          for (const k of tools) {
+            const on = next.includes(k);
+            if (on === enabled.includes(k)) continue;
+            if (kind === "skill") await skillsApi.toggleApp(id, appId[k], on);
+            else if (k === "codex_cli")
+              await call("sync_codex_mcp", { server_id: id, enabled: on });
+            else await mcpApi.toggleApp(id, appId[k], on);
+          }
+          if (!next.length) remember("onebridge." + kind + "." + id, enabled);
+        } finally {
+          reload();
+          if (kind === "mcp") await d.refresh();
+        }
+      },
+      t("同步设置已更新", "Sync updated"),
     );
   }
   function importLocal(skill: UnmanagedSkill) {
@@ -540,17 +703,27 @@ export function Extensions({ d }: { d: Desktop }) {
       t("已导入", "Imported"),
     );
   }
+  const tabs = [
+    ["skills", "Skills", skills.length],
+    ["mcp", t("MCP 服务", "MCP servers"), servers.length],
+    ["prompts", t("提示词", "Prompts"), groups.size],
+  ] as const;
+  const rows = tab === "skills" ? skills : servers;
+  const kind = mcp ? "mcp" : "skill";
   return (
     <>
-      <div className="v-between ob-extensions">
-        <div>
-          <h1>{t("扩展与技能", "Extensions")}</h1>
-          <p>
-            {t(
-              "按需勾选，将本机配置同步到所选工具。",
-              "Choose which tools receive each local configuration.",
-            )}
-          </p>
+      <div className="ob-section-bar">
+        <div role="tablist" className="ob-tabs">
+          {tabs.map(([id, name, count]) => (
+            <button
+              key={id}
+              role="tab"
+              aria-selected={tab === id}
+              onClick={() => select(id)}
+            >
+              {name} <span>({failed[id] ? "—" : count})</span>
+            </button>
+          ))}
         </div>
         {tab === "skills" ? (
           <button
@@ -572,22 +745,6 @@ export function Extensions({ d }: { d: Desktop }) {
             {mcp ? t("新增 MCP", "Add MCP") : t("新增模板", "Add template")}
           </button>
         )}
-      </div>
-      <div role="tablist" className="ob-tabs">
-        {[
-          ["skills", "Skills"],
-          ["mcp", t("MCP 服务", "MCP servers")],
-          ["prompts", t("提示词", "Prompts")],
-        ].map(([id, name]) => (
-          <button
-            key={id}
-            role="tab"
-            aria-selected={tab === id}
-            onClick={() => select(id)}
-          >
-            {name}
-          </button>
-        ))}
       </div>
       {tab === "skills" && found && (
         <div className="v-card v-box">
@@ -615,137 +772,79 @@ export function Extensions({ d }: { d: Desktop }) {
           ))}
         </div>
       )}
-      {failed ? (
+      {failed[tab] ? (
         <div className="v-card v-empty">
           {t("无法加载本机配置", "Unable to read local settings")}
-          <button className="v-link" onClick={() => bump((n) => n + 1)}>
+          <button className="v-link" onClick={reload}>
             {t("重试", "Retry")}
           </button>
         </div>
-      ) : tab === "skills" ? (
-        <div className="v-stack">
-          {skills.map((s) => (
-            <section className="v-card v-between v-extension" key={s.id}>
-              <div>
-                <h3>{s.name}</h3>
-                <p>{s.description || s.directory}</p>
-              </div>
-              <div className="v-row">
-                {checks(
-                  tools.filter((k) => s.apps[appId[k]]),
-                  (tool) =>
-                    void d.run(
-                      async () => {
-                        try {
-                          await skillsApi.toggleApp(
-                            s.id,
-                            appId[tool],
-                            !s.apps[appId[tool]],
-                          );
-                        } finally {
-                          reload();
-                        }
-                      },
-                      t("同步设置已更新", "Sync updated"),
-                    ),
-                )}
-              </div>
-            </section>
-          ))}
-          {!skills.length && (
-            <div className="v-card v-empty">
-              <Blocks size={23} />
-              {t(
-                "暂无技能，可从本机导入。",
-                "Import a local skill to get started.",
-              )}
-            </div>
-          )}
-        </div>
-      ) : !(mcp ? servers : prompts).length ? (
+      ) : (tab === "prompts" ? !groups.size : !rows.length) ? (
         <div className="v-card v-empty">
           <Blocks size={23} />
-          {mcp
-            ? t("尚未添加 MCP 服务", "No MCP servers yet")
-            : t("尚未添加提示词模板", "No templates yet")}
-        </div>
-      ) : mcp ? (
-        <div className="v-stack">
-          {servers.map((s) => {
-            const enabled = targets(s);
-            return (
-              <section className="v-card v-between v-extension" key={s.id}>
-                <div>
-                  <div className="v-row">
-                    <h3 className="v-mono">{s.name}</h3>
-                    <span
-                      className={"v-pill " + (enabled.length ? "positive" : "")}
-                    >
-                      {enabled.length
-                        ? t("已启用", "Enabled")
-                        : t("已停用", "Disabled")}
-                    </span>
-                  </div>
-                  <p className="v-mono">
-                    {s.server?.command || s.server?.type || "MCP"}
-                  </p>
-                </div>
-                <div className="v-row">
-                  {checks(enabled, (k) =>
-                    sync(
-                      s,
-                      enabled.includes(k)
-                        ? enabled.filter((v) => v !== k)
-                        : [...enabled, k],
-                    ),
-                  )}
-                  <button
-                    className={"v-btn " + (enabled.length ? "muted" : "teal")}
-                    disabled={d.busy}
-                    onClick={() =>
-                      sync(s, enabled.length ? [] : lastTargets(s))
-                    }
-                  >
-                    {enabled.length
-                      ? t("停用", "Disable")
-                      : t("启用", "Enable")}
-                  </button>
-                </div>
-              </section>
-            );
-          })}
+          {tab === "skills"
+            ? t(
+                "暂无技能，可从本机导入。",
+                "Import a local skill to get started.",
+              )
+            : mcp
+              ? t("尚未添加 MCP 服务", "No MCP servers yet")
+              : t("尚未添加提示词模板", "No templates yet")}
         </div>
       ) : (
         <div className="v-stack">
-          {entries.map((p) => {
-            const matches = prompts.filter(
-              (q) => p.name === q.name && p.content === q.content,
-            );
-            const match = (k: Tool) =>
-              matches.find((q) => q.tool === k && q.enabled) ??
-              matches.find((q) => q.tool === k);
-            return (
-              <section className="v-card v-template" key={p.tool + p.id}>
-                <div className="v-between">
-                  <h3>{p.name}</h3>
-                  <button
-                    className="v-link"
-                    onClick={() => void d.copy(p.content)}
-                  >
-                    <Copy size={14} />
-                    {t("复制内容", "Copy")}
-                  </button>
-                </div>
-                <div className="v-snippet">{p.content}</div>
-                <div className="v-row">
-                  {checks(
-                    tools.filter((k) => match(k)?.enabled),
-                    (k) => promptSync(p, k, match(k)),
-                  )}
-                </div>
-              </section>
-            );
-          })}
+          {tab === "prompts"
+            ? Array.from(groups.values(), (items) => (
+                <TemplatedPrompt
+                  key={items[0].tool + items[0].id}
+                  d={d}
+                  entries={items}
+                />
+              ))
+            : rows.map((s) => {
+                const enabled = tools.filter((k) => s.apps[appId[k]]);
+                const description =
+                  s.description ||
+                  (mcp
+                    ? t("本机 MCP 服务", "Local MCP server")
+                    : t("本机技能", "Local skill"));
+                // Expose only the executable. Arguments and URLs may contain credentials.
+                const path =
+                  "server" in s
+                    ? s.server?.command || s.server?.type || "MCP"
+                    : s.directory + "/SKILL.md";
+                const save = (next: Tool[]) => sync(kind, s.id, enabled, next);
+                return (
+                  <ExtensionCard
+                    key={kind + s.id}
+                    name={s.name}
+                    description={description}
+                    busy={d.busy}
+                    enabled={!!enabled.length}
+                    toggle={() =>
+                      save(
+                        enabled.length
+                          ? []
+                          : selections("onebridge." + kind + "." + s.id, tools),
+                      )
+                    }
+                    detail={<code title={path}>{path}</code>}
+                    actions={
+                      <ToolTargets
+                        enabled={enabled}
+                        busy={d.busy}
+                        toggle={(tool) =>
+                          save(
+                            enabled.includes(tool)
+                              ? enabled.filter((k) => k !== tool)
+                              : [...enabled, tool],
+                          )
+                        }
+                      />
+                    }
+                  />
+                );
+              })}
         </div>
       )}
     </>

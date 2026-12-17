@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import * as Dialog from "@radix-ui/react-dialog";
 import { listen } from "@tauri-apps/api/event";
 import {
   ArrowUpRight,
@@ -6,6 +7,7 @@ import {
   Search,
   Check,
   RefreshCw,
+  X,
   Copy,
 } from "lucide-react";
 import {
@@ -131,7 +133,7 @@ export function Palette({ d }: { d: Desktop }) {
       run: () => d.open({ kind: "settings" }),
     },
     {
-      title: t("环境诊断 Doctor", "Environment Doctor"),
+      title: t("环境诊断", "Diagnostics"),
       group: "OneBridge",
       run: () => d.open({ kind: "doctor" }),
     },
@@ -239,110 +241,177 @@ type Report = {
   path: Record<Tool, boolean>;
   issues: Array<{ name: string; source: string }>;
 };
-export function Doctor({ d }: { d: Desktop }) {
-  const { t } = d;
-  const { setEnvironmentIssues } = d;
+export function Doctor({ d, title }: { d: Desktop; title: string }) {
+  const { t, setEnvironmentIssues } = d;
   const [report, show] = useState<Report>();
   const [round, scan] = useState(0);
+  const [checkedAt, stamp] = useState<Date>();
   const [error, fail] = useState("");
+  const [recent, markRecent] = useState(false);
+  const [busy, checking] = useState(true);
   useEffect(() => {
     let live = true;
-    show(undefined);
     fail("");
+    checking(true);
     void call<Report>("doctor")
       .then((result) => {
-        if (live) {
-          show(result);
-          setEnvironmentIssues(result.issues.length > 0);
-        }
+        if (!live) return;
+        show(result);
+        setEnvironmentIssues(result.issues.length > 0);
       })
       .catch((e) => {
-        if (live) fail(friendlyError(e));
+        if (live) {
+          show(undefined);
+          fail(friendlyError(e));
+        }
+      })
+      .finally(() => {
+        if (live) {
+          stamp(new Date());
+          markRecent(true);
+          checking(false);
+        }
       });
     return () => {
       live = false;
     };
   }, [round, setEnvironmentIssues]);
+  useEffect(() => {
+    if (!checkedAt) return;
+    const timer = window.setTimeout(() => markRecent(false), 60_000);
+    return () => window.clearTimeout(timer);
+  }, [checkedAt]);
+  const warning =
+    !!report &&
+    (report.issues.length > 0 || tools.some((k) => !report.path[k]));
+  const state = busy
+    ? t("检测中…", "Checking…")
+    : error
+      ? t("检测失败", "Failed")
+      : warning
+        ? t("需留意", "Review")
+        : t("正常", "Healthy");
   return (
-    <div className="v-stack ob-doctor">
-      <div className="v-between">
-        <p>
-          {t(
-            "仅检查变量名与 PATH，不改动文件。",
-            "Checks variable names and PATH without changing files.",
-          )}
-        </p>
-        <button className="v-btn" onClick={() => scan((n) => n + 1)}>
-          <RefreshCw />
-          {t("重新检测", "Rescan")}
-        </button>
+    <>
+      <div className="v-between v-dialog-title">
+        <Dialog.Title>
+          {title}
+          <span
+            role="status"
+            className={
+              "v-pill " + (busy ? "" : warning || error ? "orange" : "positive")
+            }
+          >
+            {state}
+          </span>
+        </Dialog.Title>
+        <div className="ob-doctor-actions">
+          <button
+            className="v-link"
+            disabled={busy}
+            onClick={() => scan((n) => n + 1)}
+          >
+            <RefreshCw
+              key={round}
+              className={round ? "ob-spin" : undefined}
+              size={14}
+            />
+            {t("重新检测", "Rescan")}
+          </button>
+          <Dialog.Close className="v-close" aria-label={t("关闭", "Close")}>
+            <X size={16} />
+          </Dialog.Close>
+        </div>
       </div>
-      {!report ? (
-        <p>{error || t("检测中…", "Checking…")}</p>
-      ) : (
-        <>
-          <h3>{t("工具路径", "Tool paths")}</h3>
-          {tools.map((tool) => (
-            <div className="ob-line" key={tool}>
-              <b>{compact[tool]}</b>
-              {report.path[tool] ? (
-                <span className="v-green">✓ PATH</span>
-              ) : (
-                <>
-                  <span>{t("PATH 未找到", "Missing from PATH")}</span>
-                  <button
-                    className="v-link"
-                    title={installs[tool]}
-                    onClick={() => void d.copy(installs[tool])}
-                  >
-                    <Copy size={14} />
-                    {t("复制安装命令", "Copy install command")}
-                  </button>
-                </>
-              )}
-            </div>
-          ))}
-          {tools.some((k) => !report.path[k]) && (
-            <p>
-              {t(
-                "已安装时，请将可执行文件所在目录加入 PATH 后重新打开 OneBridge。",
-                "If already installed, add its directory to PATH and reopen OneBridge.",
-              )}
-            </p>
-          )}
-          <h3>{t("可能冲突的环境变量", "Possible conflicts")}</h3>
-          {report.issues.length ? (
-            <>
-              {report.issues.map(({ source, name }, i) => (
-                <div key={i} className="ob-line">
-                  <code>{name}</code>
-                  <span>
-                    {source === "env"
-                      ? t("当前环境", "Current environment")
-                      : source}
-                  </span>
-                  <button
-                    className="v-link"
-                    onClick={() => void d.copy("unset " + name)}
-                  >
-                    {t("复制清理命令", "Copy unset command")}
-                  </button>
-                </div>
-              ))}
+      <div className="v-stack ob-doctor">
+        {!report ? (
+          <p>{error || t("检测中…", "Checking…")}</p>
+        ) : (
+          <>
+            <h3>{t("工具路径", "Tool paths")}</h3>
+            {tools.map((tool) => (
+              <div className="ob-line" key={tool}>
+                <b>{compact[tool]}</b>
+                {report.path[tool] ? (
+                  <span className="v-green">✓ PATH</span>
+                ) : (
+                  <>
+                    <span>{t("PATH 未找到", "Missing from PATH")}</span>
+                    <button
+                      className="v-link"
+                      title={installs[tool]}
+                      onClick={() => void d.copy(installs[tool])}
+                    >
+                      <Copy size={14} />
+                      {t("复制安装命令", "Copy install command")}
+                    </button>
+                  </>
+                )}
+              </div>
+            ))}
+            {tools.some((k) => !report.path[k]) && (
               <p>
                 {t(
-                  "请先确认用途。unset 仅对当前终端生效，永久移除需注释对应启动文件中的赋值并重启工具。",
-                  "Review each variable first. unset only affects this shell. For a permanent change, comment out the assignment and restart the tool.",
+                  "已安装时，请将可执行文件所在目录加入 PATH 后重新打开 OneBridge。",
+                  "If already installed, add its directory to PATH and reopen OneBridge.",
                 )}
               </p>
-            </>
-          ) : (
-            <p className="v-green">
-              {t("未发现常见冲突", "No common conflicts found")}
-            </p>
+            )}
+            <h3>{t("可能冲突的环境变量", "Possible conflicts")}</h3>
+            {report.issues.length ? (
+              <>
+                {report.issues.map(({ source, name }, i) => (
+                  <div key={i} className="ob-line">
+                    <code>{name}</code>
+                    <span>
+                      {source === "env"
+                        ? t("当前环境", "Current environment")
+                        : source}
+                    </span>
+                    <button
+                      className="v-link"
+                      onClick={() => void d.copy("unset " + name)}
+                    >
+                      {t("复制清理命令", "Copy unset command")}
+                    </button>
+                  </div>
+                ))}
+                <p>
+                  {t(
+                    "请先确认用途。unset 仅对当前终端生效，永久移除需注释对应启动文件中的赋值并重启工具。",
+                    "Review each variable first. unset only affects this shell. For a permanent change, comment out the assignment and restart the tool.",
+                  )}
+                </p>
+              </>
+            ) : (
+              <p className="v-green">
+                {t("未发现常见冲突", "No common conflicts found")}
+              </p>
+            )}
+          </>
+        )}
+      </div>
+      <footer className="ob-doctor-note">
+        <span>
+          {t(
+            "仅检查变量名与 PATH，不改动本地文件",
+            "Checks variable names and PATH only. No files are changed.",
           )}
-        </>
-      )}
-    </div>
+        </span>
+        {checkedAt && !busy && (
+          <time
+            dateTime={checkedAt.toISOString()}
+            title={checkedAt.toLocaleString(d.prefs.language)}
+          >
+            {recent
+              ? t("刚刚检测", "Just checked")
+              : checkedAt.toLocaleTimeString(d.prefs.language, {
+                  hour: "2-digit",
+                  minute: "2-digit",
+                })}
+          </time>
+        )}
+      </footer>
+    </>
   );
 }

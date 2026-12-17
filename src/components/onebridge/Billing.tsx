@@ -6,6 +6,7 @@ import {
   call,
   compact,
   formatUnits,
+  supportUrl,
   price,
   tools,
   type Desktop,
@@ -152,12 +153,12 @@ export function Billing({ d }: { d: Desktop }) {
           ) : (
             <div>
               <span>{t("账户可用余额", "Available balance")}</span>
-              <h1>
+              <h2>
                 {t(
                   "登录后查看余额与账单",
                   "Sign in to see your balance and bills",
                 )}
-              </h1>
+              </h2>
               <p>{invoiceNote(t)}</p>
               <button
                 className="v-btn teal"
@@ -296,15 +297,11 @@ export function Prices({ d }: { d: Desktop }) {
   const active = families.includes(filter) ? filter : "";
   return (
     <>
-      <div className="v-between">
-        <h1>{t("模型与价目", "Models & prices")}</h1>
-      </div>
       <section className="v-card">
         <div className="v-between v-card-heading">
-          <div>
-            <h2>{t("官方实时价目表", "Live model prices")}</h2>
-            <p>{t("单位：元 / 百万 Token", "CNY per million tokens")}</p>
-          </div>
+          <span className="ob-price-unit">
+            {t("单位：元 / 百万 Token", "CNY per million tokens")}
+          </span>
           <div className="v-row">
             <div
               role="group"
@@ -383,12 +380,7 @@ export function Prices({ d }: { d: Desktop }) {
             {catalog
               ? t("精选模型接入中", "Models coming soon")
               : t("价目暂时不可用", "Prices unavailable")}
-            <button
-              className="v-link"
-              onClick={() =>
-                void d.web("https://onebridge.site/pricing?chat=1")
-              }
-            >
+            <button className="v-link" onClick={() => void d.web(supportUrl)}>
               {t("在线咨询", "Contact support")}
             </button>
           </div>

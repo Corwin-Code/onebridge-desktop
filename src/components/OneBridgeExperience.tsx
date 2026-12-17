@@ -8,6 +8,7 @@ import { settingsApi } from "@/lib/api/settings";
 import { refreshModels, usePublicCatalog } from "@/lib/onebridgeCatalog";
 import { subscribeWindowFocus } from "@/lib/windowActivity";
 
+export const supportUrl = "https://onebridge.site/pricing?chat=1";
 export const tools = ["claude_code", "codex_cli", "workbuddy"] as const;
 export type Tool = (typeof tools)[number];
 export const names = {
@@ -105,7 +106,7 @@ type Summary = {
 };
 type Session = { profile?: Profile; summary?: Summary; devices?: Device[] };
 export type Page = "tools" | "models" | "billing" | "extensions";
-export type SettingsTab = "account" | "appearance" | "snapshots" | "desktop";
+export type SettingsTab = "account" | "snapshots" | "desktop";
 export type Overlay =
   | { kind: "login"; connect?: Tool[] }
   | { kind: "config"; tool: Tool }
