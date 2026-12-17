@@ -1,14 +1,15 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { settingsApi } from "@/lib/api/settings";
 import { AvatarEditor } from "./Avatar";
 import { invoke } from "@tauri-apps/api/core";
 import * as Select from "@radix-ui/react-select";
-import { languages, shortcuts, keyText, shell, type Mode } from "./Preferences";
+import { shortcuts, keyText, shell } from "./Preferences";
 import {
+  ArrowUpRight,
   UserRound,
   Monitor,
   History,
   Laptop,
-  Palette,
   ChevronDown,
   Sun,
   Moon,
@@ -199,6 +200,7 @@ function Account({ d }: { d: Desktop }) {
           </button>
         </Field>
       )}
+      <ThemePicker d={d} />
       <Field label={t("当前设备", "Device")}>
         <span>{local?.device_name || t("本机", "This device")}</span>
       </Field>
@@ -337,9 +339,8 @@ function Snapshots({ d }: { d: Desktop }) {
   );
 }
 
-function Appearance({ d }: { d: Desktop }) {
+function ThemePicker({ d }: { d: Desktop }) {
   const { t, prefs: p } = d;
-  const label = t("界面语言", "Language");
   const modes = [
     ["system", Monitor, t("跟随系统", "System")],
     ["light", Sun, t("浅色", "Light")],
@@ -348,28 +349,23 @@ function Appearance({ d }: { d: Desktop }) {
   return (
     <>
       <Field label={t("主题", "Theme")}>
-        <div className="v-segments">
+        <div
+          className="v-segments ob-theme"
+          role="group"
+          aria-label={t("主题", "Theme")}
+        >
           {modes.map(([id, Icon, name]) => (
             <button
               key={id}
               aria-pressed={p.theme === id}
-              onClick={() => p.setTheme(id as Mode)}
+              title={name}
+              aria-label={name}
+              onClick={() => p.setTheme(id)}
             >
-              <Icon size={14} />
-              {name}
+              <Icon size={15} />
             </button>
           ))}
         </div>
-      </Field>
-      <Field label={label}>
-        <Dropdown
-          label={label}
-          entries={
-            Object.entries(languages) as [keyof typeof languages, string][]
-          }
-          value={p.language}
-          onChange={(v) => void d.run(() => p.setLanguage(v))}
-        />
       </Field>
     </>
   );
@@ -455,6 +451,16 @@ function AppSettings({ d }: { d: Desktop }) {
           )}
         </p>
       )}
+      <Field label={t("应用更新", "App updates")}>
+        <button
+          className="v-link"
+          disabled={d.busy}
+          onClick={() => void d.run(() => settingsApi.checkUpdates())}
+        >
+          {t("手动检查更新", "Check for updates")}
+          <ArrowUpRight size={13} />
+        </button>
+      </Field>
     </>
   );
 }
@@ -470,7 +476,6 @@ export function Settings({
   const [tab, select] = useState<SettingsTab>(initial ?? "account");
   const tabs = [
     ["account", UserRound, t("账户", "Account"), Account],
-    ["appearance", Palette, t("外观", "Appearance"), Appearance],
     ["snapshots", History, t("配置快照", "Snapshots"), Snapshots],
     ["desktop", Laptop, t("桌面应用", "Desktop app"), AppSettings],
   ] as const;

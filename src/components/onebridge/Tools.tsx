@@ -187,54 +187,38 @@ function ToolCard({ d, tool }: { d: Desktop; tool: Tool }) {
   );
 }
 
-export function Tools({ d }: { d: Desktop }) {
+export function ToolActions({ d }: { d: Desktop }) {
   const { t, catalog } = d;
   const all = d.count === 3;
   return (
+    <div className="v-row">
+      <button
+        className="v-btn canvas"
+        disabled={d.busy}
+        onClick={() => d.open({ kind: "doctor" })}
+      >
+        <Stethoscope />
+        {t("环境诊断", "Diagnostics")}
+      </button>
+      <button
+        className={"v-btn " + (all ? "muted" : "teal")}
+        disabled={d.busy || (!catalog?.items.length && d.signed)}
+        onClick={() => void d.connect([...tools])}
+      >
+        {all ? <CheckCircle2 /> : <Zap />}
+        {!d.signed
+          ? t("登录并一键接通", "Sign in & connect")
+          : all
+            ? t("重新同步全部配置", "Resync all")
+            : t("一键接通全部工具", "Connect all tools")}
+      </button>
+    </div>
+  );
+}
+export function Tools({ d }: { d: Desktop }) {
+  const { t, catalog } = d;
+  return (
     <>
-      <div className="v-card v-bar v-between">
-        <div>
-          <div className="v-row">
-            <h1>{t("我的工具", "My tools")}</h1>
-            <span className={"v-pill " + (all ? "positive" : "")}>
-              {t("已接通", "Connected")} {d.count} / 3
-            </span>
-          </div>
-          <p>
-            {d.signed
-              ? t(
-                  "修改默认模型后将自动写入本机原生配置文件，退出桌面端后终端依然直连生效。",
-                  "Changes apply to connected tools and remain in effect when you quit.",
-                )
-              : t(
-                  "请先登录 OneBridge 账号，即可安全写入本机专属设备密钥并直连全部终端工具。",
-                  "Sign in to securely configure your local tools.",
-                )}
-          </p>
-        </div>
-        <div className="v-row">
-          <button
-            className="v-btn canvas"
-            disabled={d.busy}
-            onClick={() => d.open({ kind: "doctor" })}
-          >
-            <Stethoscope />
-            {t("环境诊断 Doctor", "Environment Doctor")}
-          </button>
-          <button
-            className={"v-btn " + (all ? "muted" : "teal")}
-            disabled={d.busy || (!catalog?.items.length && d.signed)}
-            onClick={() => void d.connect([...tools])}
-          >
-            {all ? <CheckCircle2 /> : <Zap />}
-            {!d.signed
-              ? t("登录并一键接通", "Sign in & connect")
-              : all
-                ? t("重新同步全部配置", "Resync all")
-                : t("一键接通全部工具", "Connect all tools")}
-          </button>
-        </div>
-      </div>
       <div className="v-stack">
         {tools.map((tool) => (
           <ToolCard key={tool} d={d} tool={tool} />

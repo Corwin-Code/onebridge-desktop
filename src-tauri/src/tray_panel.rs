@@ -29,7 +29,7 @@ const HIDE_EVENT: &str = "tray-panel-hide";
 const CHANGED_EVENT: &str = "tray-panel-changed";
 
 #[cfg(target_os = "macos")]
-const MAIN_WIDTH: f64 = 268.0;
+const MAIN_WIDTH: f64 = 244.0;
 #[cfg(not(target_os = "macos"))]
 const MAIN_WIDTH: f64 = 320.0;
 const SUB_WIDTH: f64 = 300.0;

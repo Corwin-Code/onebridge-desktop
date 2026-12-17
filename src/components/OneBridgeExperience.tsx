@@ -8,6 +8,7 @@ import { settingsApi } from "@/lib/api/settings";
 import { refreshModels, usePublicCatalog } from "@/lib/onebridgeCatalog";
 import { subscribeWindowFocus } from "@/lib/windowActivity";
 
+export const supportUrl = "https://onebridge.site/pricing?chat=1";
 export const tools = ["claude_code", "codex_cli", "workbuddy"] as const;
 export type Tool = (typeof tools)[number];
 export const names = {
@@ -105,7 +106,7 @@ type Summary = {
 };
 type Session = { profile?: Profile; summary?: Summary; devices?: Device[] };
 export type Page = "tools" | "models" | "billing" | "extensions";
-export type SettingsTab = "account" | "appearance" | "snapshots" | "desktop";
+export type SettingsTab = "account" | "snapshots" | "desktop";
 export type Overlay =
   | { kind: "login"; connect?: Tool[] }
   | { kind: "config"; tool: Tool }
@@ -185,8 +186,32 @@ export function useDesktop() {
     showRoutes(false);
     setPage(next);
   }
-  const [modal, open] = useState<Overlay | null>(null);
-  const [message, notify] = useState("");
+  const [modal, setModal] = useState<Overlay | null>(null);
+  const [messages, setMessages] = useState<
+    { id: number; text: string; expires: number }[]
+  >([]);
+  const nextId = useRef(0);
+  const open = useCallback((next: Overlay | null) => {
+    // Dialog feedback and workspace notifications must not leak into each other.
+    setMessages([]);
+    setModal(next);
+  }, []);
+  function notify(text: string) {
+    const item = { id: ++nextId.current, text, expires: Date.now() + 4200 };
+    setMessages((items) => [...items.slice(-2), item]);
+  }
+  const deadline = messages[0]?.expires;
+  useEffect(() => {
+    if (deadline === undefined) return;
+    const timer = setTimeout(
+      () => {
+        const now = Date.now();
+        setMessages((items) => items.filter((item) => item.expires > now));
+      },
+      Math.max(0, deadline - Date.now()),
+    );
+    return () => clearTimeout(timer);
+  }, [deadline]);
   const [local, setLocal] = useState<Local>();
   const prefs = usePreferences(local?.email);
   const [workspace, setWorkspace] = useState<Workspace>({});
@@ -278,16 +303,11 @@ export function useDesktop() {
       off();
     };
   }, [refresh, scan]);
-  useEffect(() => {
-    if (!message) return;
-    const timer = setTimeout(() => notify(""), 4200);
-    return () => clearTimeout(timer);
-  }, [message]);
   async function run(fn: () => Promise<void>, success?: string) {
     if (lock.current) return false;
     lock.current = true;
     setBusy(true);
-    notify("");
+    if (modal) setMessages([]);
     try {
       await fn();
       if (success) notify(success);
@@ -486,8 +506,8 @@ export function useDesktop() {
     setEnvironmentIssues,
     modal,
     open,
-    notify,
-    message,
+    messages,
+    message: messages.at(-1)?.text,
     error,
     busy,
     run,

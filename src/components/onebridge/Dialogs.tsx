@@ -5,6 +5,7 @@ import { OneBridgeLogin } from "../OneBridgeLogin";
 import {
   call,
   friendlyError,
+  supportUrl,
   names,
   type Desktop,
   type Tool,
@@ -208,7 +209,6 @@ export function Dialogs({ d }: { d: Desktop }) {
   const close = () => {
     if (!d.busy) {
       d.open(m.kind === "widget" ? { kind: "settings", tab: "desktop" } : null);
-      d.notify("");
     }
   };
   const header = {
@@ -219,7 +219,7 @@ export function Dialogs({ d }: { d: Desktop }) {
     settings: t("设置", "Settings"),
     widget: t("菜单栏预览", "Menu bar preview"),
     palette: t("快捷指令", "Commands"),
-    doctor: t("环境诊断 Doctor", "Environment Doctor"),
+    doctor: t("环境诊断", "Diagnostics"),
     help: t("使用帮助", "Help"),
     recharge: t("人民币扫码充值", "Top up in CNY"),
     confirm: m.kind === "confirm" ? m.title : "",
@@ -253,37 +253,42 @@ export function Dialogs({ d }: { d: Desktop }) {
             }
           }}
         >
-          <div className="v-between v-dialog-title">
-            <Dialog.Title>
-              {m.kind === "login" && (
-                <img alt="" width="20" height="20" src="./window/brand.svg" />
-              )}
-              {header[m.kind]}
-              {m.kind === "config" && (
-                <span
-                  className={"v-pill " + (d.managed(m.tool) ? "positive" : "")}
-                >
-                  {d.managed(m.tool)
-                    ? t("已写入", "Applied")
-                    : t("待写入", "Preview")}
-                </span>
-              )}
-            </Dialog.Title>
-            <Dialog.Close
-              className="v-close"
-              aria-label={t("关闭", "Close")}
-              disabled={d.busy}
-            >
-              <X size={16} />
-            </Dialog.Close>
-          </div>
+          {m.kind === "doctor" ? (
+            <Doctor d={d} title={header.doctor} />
+          ) : (
+            <div className="v-between v-dialog-title">
+              <Dialog.Title>
+                {m.kind === "login" && (
+                  <img alt="" width="20" height="20" src="./window/brand.svg" />
+                )}
+                {header[m.kind]}
+                {m.kind === "config" && (
+                  <span
+                    className={
+                      "v-pill " + (d.managed(m.tool) ? "positive" : "")
+                    }
+                  >
+                    {d.managed(m.tool)
+                      ? t("已写入", "Applied")
+                      : t("待写入", "Preview")}
+                  </span>
+                )}
+              </Dialog.Title>
+              <Dialog.Close
+                className="v-close"
+                aria-label={t("关闭", "Close")}
+                disabled={d.busy}
+              >
+                <X size={16} />
+              </Dialog.Close>
+            </div>
+          )}
           {m.kind === "login" && (
             <OneBridgeLogin
               requiresSecondFactor={!!d.local?.requires_2fa}
               onLogin={() => void d.login()}
             />
           )}
-          {m.kind === "doctor" && <Doctor d={d} />}
           {m.kind === "palette" && <Palette d={d} />}
           {m.kind === "settings" && <Settings d={d} initial={m.tab} />}
           {m.kind === "widget" && <Widget data={widgetData(d)} />}
@@ -311,9 +316,7 @@ export function Dialogs({ d }: { d: Desktop }) {
               </p>
               <button
                 className="v-btn teal"
-                onClick={() =>
-                  void d.web("https://onebridge.site/pricing?chat=1")
-                }
+                onClick={() => void d.web(supportUrl)}
               >
                 {t("在线咨询", "Contact support")}
               </button>

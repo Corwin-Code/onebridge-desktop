@@ -1,6 +1,15 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useLayoutEffect,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import {
   Blocks,
+  Check,
+  Languages,
+  MessageCircle,
   ChevronRight,
   CircleHelp,
   ExternalLink,
@@ -15,19 +24,132 @@ import {
 import {
   formatUnits,
   useDesktop,
+  supportUrl,
   type Page,
   type Desktop,
 } from "./OneBridgeExperience";
-import { Tools } from "./onebridge/Tools";
-import { Billing, Prices } from "./onebridge/Billing";
-import { Providers, Extensions } from "./onebridge/Professional";
+import { Tools, ToolActions } from "./onebridge/Tools";
+import { Billing } from "./onebridge/Billing";
+import { Models, Extensions } from "./onebridge/Professional";
 import { Dialogs } from "./onebridge/Dialogs";
-import { isMac, keyText } from "./onebridge/Preferences";
+import { isMac, keyText, languages } from "./onebridge/Preferences";
 import { useCommands } from "./onebridge/Commands";
 import { GatewayAndInbox } from "./onebridge/Notifications";
 import { Avatar } from "./onebridge/Avatar";
 import "./OneBridgeWindow.css";
 import "./onebridge/Workspace.css";
+
+function LanguagePicker({ d }: { d: Desktop }) {
+  const { t, prefs } = d;
+  const [open, show] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  const label = t("语言", "Language");
+  useLayoutEffect(() => {
+    if (!open || !d.signed) return;
+    function position() {
+      if (!menu.current || !root.current) return;
+      const { right, top } = root.current.getBoundingClientRect();
+      const flyout = menu.current;
+      flyout.style.left =
+        Math.min(right + 12, window.innerWidth - flyout.offsetWidth - 8) + "px";
+      flyout.style.top =
+        Math.max(
+          8,
+          Math.min(top - 6, window.innerHeight - flyout.offsetHeight - 8),
+        ) + "px";
+    }
+    position();
+    window.addEventListener("resize", position);
+    return () => window.removeEventListener("resize", position);
+  }, [open, d.signed]);
+  useEffect(() => {
+    if (!open) return;
+    const outside = (e: Event) => {
+      if (!root.current?.contains(e.target as Node)) show(false);
+    };
+    document.addEventListener("pointerdown", outside);
+    return () => document.removeEventListener("pointerdown", outside);
+  }, [open]);
+  return (
+    <div
+      className="ob-language"
+      ref={root}
+      onMouseEnter={() => show(true)}
+      onMouseLeave={() => {
+        if (!root.current?.contains(document.activeElement)) show(false);
+      }}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) show(false);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "ArrowRight" || e.key === "ArrowDown") {
+          if (e.target !== trigger.current) return;
+          e.preventDefault();
+          show(true);
+          requestAnimationFrame(() =>
+            root.current
+              ?.querySelector<HTMLButtonElement>("[aria-pressed=true]")
+              ?.focus(),
+          );
+        } else if (open && (e.key === "Escape" || e.key === "ArrowLeft")) {
+          e.stopPropagation();
+          e.preventDefault();
+          show(false);
+          trigger.current?.focus();
+        }
+      }}
+    >
+      <button
+        ref={trigger}
+        type="button"
+        title={label}
+        aria-label={label}
+        aria-expanded={open}
+        className={d.signed ? "" : "v-btn plain"}
+        onClick={(e) => {
+          e.stopPropagation();
+          show(true);
+        }}
+      >
+        <Languages />
+        {d.signed && (
+          <>
+            {label}
+            <ChevronRight />
+          </>
+        )}
+      </button>
+      {open && (
+        <div
+          ref={menu}
+          className="ob-languages"
+          role="group"
+          aria-label={label}
+        >
+          {(Object.keys(languages) as (keyof typeof languages)[]).map(
+            (code) => (
+              <button
+                key={code}
+                lang={code}
+                disabled={d.busy}
+                aria-pressed={prefs.language === code}
+                onClick={() => {
+                  show(false);
+                  void d.run(() => prefs.setLanguage(code));
+                }}
+              >
+                {languages[code]}
+                {prefs.language === code && <Check size={14} />}
+              </button>
+            ),
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
 
 function Profile({ d }: { d: Desktop }) {
   const { prefs, t, signed } = d;
@@ -59,6 +181,10 @@ function Profile({ d }: { d: Desktop }) {
   }, [d.modal, signed]);
   const balance = d.session.summary?.available_units;
   const precise = formatUnits(balance, "precision");
+  const low =
+    balance != null &&
+    /^\d+$/.test(balance) &&
+    BigInt(balance) < 1_000_000_000n;
   const settings = t("设置", "Settings");
   if (!signed)
     return (
@@ -67,6 +193,7 @@ function Profile({ d }: { d: Desktop }) {
           <User />
           {t("登录", "Sign in")}
         </button>
+        <LanguagePicker d={d} />
         <button
           className="v-btn plain"
           aria-label={settings}
@@ -79,22 +206,35 @@ function Profile({ d }: { d: Desktop }) {
     );
   return (
     <div className="ob-profile" ref={box}>
-      <button
-        className="ob-user"
-        aria-label={t("我的账户", "My account")}
-        aria-expanded={show}
-        ref={trigger}
-        onClick={() => toggle(!show)}
-      >
-        <Avatar prefs={prefs} />
-        <span className="ob-name">
-          <b>{prefs.name}</b>
-          <span title={precise} data-tip={precise}>
-            {formatUnits(balance, "balance")}
+      <div className="ob-user-card">
+        <button
+          className="ob-user"
+          aria-label={t("我的账户", "My account")}
+          aria-expanded={show}
+          ref={trigger}
+          onClick={() => toggle(!show)}
+        >
+          <Avatar prefs={prefs} />
+          <span className="ob-name">
+            <b title={prefs.name}>{prefs.name}</b>
+            <span title={precise} data-tip={precise}>
+              {formatUnits(balance, "balance")}
+            </span>
           </span>
-        </span>
-        <ChevronRight size={14} />
-      </button>
+        </button>
+        <button
+          type="button"
+          className="ob-topup"
+          data-low={low}
+          onClick={(e) => {
+            e.stopPropagation();
+            toggle(false);
+            d.open({ kind: "recharge" });
+          }}
+        >
+          {t("充值", "Top up")}
+        </button>
+      </div>
       {show && (
         <div className="ob-pop" onClick={() => toggle(false)}>
           <small title={d.local?.email}>{d.local?.email}</small>
@@ -104,6 +244,7 @@ function Profile({ d }: { d: Desktop }) {
             {settings}
             <kbd>{isMac ? "⌘," : "Ctrl+,"}</kbd>
           </button>
+          <LanguagePicker d={d} />
           <button onClick={() => d.open({ kind: "help" })}>
             <CircleHelp />
             {t("帮助", "Help")}
@@ -126,21 +267,58 @@ function Profile({ d }: { d: Desktop }) {
   );
 }
 
-function Models({ d }: { d: Desktop }) {
-  const { routes, showRoutes: show } = d;
-  const { t } = d;
+function WorkspaceHeader({ d }: { d: Desktop }) {
+  const { t, page } = d;
+  const [title, subtitle] = {
+    tools: [
+      t("我的工具", "My tools"),
+      d.signed
+        ? t(
+            "修改默认模型后自动同步，退出桌面端后已接通的工具仍可直连。",
+            "Model changes sync automatically. Connected tools keep working when you quit.",
+          )
+        : t(
+            "请先登录 OneBridge 账号，即可安全写入本机专属设备密钥并直连全部终端工具。",
+            "Sign in to securely configure your local tools.",
+          ),
+    ],
+    models: [
+      t("模型与价目", "Models & prices"),
+      t(
+        "透明按量计费，支持官方直连与自备 Key 灵活切换。",
+        "Pay for what you use. Switch between direct access and your own key.",
+      ),
+    ],
+    extensions: [
+      t("扩展与技能", "Extensions"),
+      t(
+        "按需勾选，将本机配置同步到所选工具。",
+        "Choose which tools receive each local configuration.",
+      ),
+    ],
+    billing: [
+      t("用量与账单", "Usage & billing"),
+      t(
+        "查看可用余额、消费趋势和每笔用量明细。",
+        "Review your balance, spending trends and usage details.",
+      ),
+    ],
+  }[page];
   return (
-    <>
-      <div className="ob-tabs">
-        <button aria-pressed={!routes} onClick={() => show(false)}>
-          {t("官方实时价目", "Live prices")}
-        </button>
-        <button aria-pressed={routes} onClick={() => show(true)}>
-          {t("线路与自备 Key", "Routes & keys")}
-        </button>
+    <header className="ob-page-head">
+      <div>
+        <div className="v-row">
+          <h1>{title}</h1>
+          {page === "tools" && (
+            <span className={"v-pill " + (d.count === 3 ? "positive" : "")}>
+              {t("已接通", "Connected")} {d.count} / 3
+            </span>
+          )}
+        </div>
+        <p>{subtitle}</p>
       </div>
-      {routes ? <Providers d={d} /> : <Prices d={d} />}
-    </>
+      {page === "tools" && <ToolActions d={d} />}
+    </header>
   );
 }
 export default function OneBridgeWindow() {
@@ -216,29 +394,45 @@ export default function OneBridgeWindow() {
           </nav>
           <Profile d={d} />
         </aside>
-        <main ref={main} aria-label={t("主工作区", "Workspace")}>
-          <div className="v-content">
-            {d.error && (
-              <div role="alert" className="v-warning">
-                {d.error}
-                <button className="v-link" onClick={() => void d.refresh()}>
-                  {t("重试", "Retry")}
-                </button>
+        <div className="ob-workspace">
+          <main ref={main} aria-label={t("主工作区", "Workspace")}>
+            <div className="v-content">
+              <WorkspaceHeader d={d} />
+              {d.error && (
+                <div role="alert" className="v-warning">
+                  {d.error}
+                  <button className="v-link" onClick={() => void d.refresh()}>
+                    {t("重试", "Retry")}
+                  </button>
+                </div>
+              )}
+              {page === "tools" && <Tools d={d} />}
+              {page === "models" && <Models d={d} />}
+              {page === "extensions" && <Extensions d={d} />}
+              {page === "billing" && <Billing d={d} />}
+            </div>
+          </main>
+          <div className="ob-floating">
+            {!d.modal && d.messages.length > 0 && (
+              <div className="ob-toasts" role="log" aria-live="polite">
+                {d.messages.map(({ id, text }) => (
+                  <div className="v-toast" key={id}>
+                    {text}
+                  </div>
+                ))}
               </div>
             )}
-            {page === "tools" && <Tools d={d} />}
-            {page === "models" && <Models d={d} />}
-            {page === "extensions" && <Extensions d={d} />}
-            {page === "billing" && <Billing d={d} />}
+            <button
+              className="ob-consult"
+              onClick={() => void d.web(supportUrl)}
+            >
+              <MessageCircle size={15} />
+              {t("在线咨询", "Contact support")}
+            </button>
           </div>
-        </main>
+        </div>
       </div>
       <Dialogs d={d} />
-      {d.message && !d.modal && (
-        <div className="v-toast" role="status">
-          {d.message}
-        </div>
-      )}
     </div>
   );
 }

@@ -4,17 +4,16 @@ import {
   ArrowUpRight,
   Bell,
   BellOff,
+  Cloud,
   CheckCheck,
   Layers,
   Stethoscope,
   Wallet,
-  X,
   type LucideIcon,
 } from "lucide-react";
-import { settingsApi } from "@/lib/api/settings";
 import { tools, type Desktop } from "../OneBridgeExperience";
 
-type Kind = "balance" | "models" | "doctor" | "update";
+type Kind = "balance" | "models" | "doctor";
 type Notice = {
   kind: Kind;
   revision: number;
@@ -41,7 +40,6 @@ function readFlags(key: string): Flags {
 export function GatewayAndInbox({ d }: { d: Desktop }) {
   const { t, catalog, signed, session, modal } = d;
   const [open, toggle] = useState(false);
-  const [manual, setManual] = useState(0);
   const key =
     (signed && d.local?.email
       ? "onebridge.user." + d.local.email.toLowerCase()
@@ -50,10 +48,19 @@ export function GatewayAndInbox({ d }: { d: Desktop }) {
   const edge = d.edge ?? (catalog === undefined ? undefined : !!catalog);
   const label =
     edge === undefined
-      ? t("正在连接", "Connecting")
+      ? t(
+          "正在连接云端网关 · 点击快速测速",
+          "Connecting to the gateway · Click to test latency",
+        )
       : edge
-        ? t("直连正常", "Connected")
-        : t("连接异常", "Disconnected");
+        ? t(
+            "云端网关直连正常 · 点击快速测速",
+            "Gateway connected · Click to test latency",
+          )
+        : t(
+            "云端网关连接异常 · 点击重新测速",
+            "Gateway disconnected · Click to retry",
+          );
   const title = t("通知中心", "Notifications");
   const amount = session.summary?.available_units;
   const low =
@@ -87,13 +94,6 @@ export function GatewayAndInbox({ d }: { d: Desktop }) {
     }
   }, [key, flags]);
 
-  function releases() {
-    toggle(false);
-    void d.run(async () => {
-      await settingsApi.checkUpdates();
-      setManual(Date.now());
-    });
-  }
   const notices: Notice[] = [];
   if (low)
     notices.push({
@@ -134,20 +134,6 @@ export function GatewayAndInbox({ d }: { d: Desktop }) {
       action: t("查看价目", "See prices"),
       run: () => d.navigate("models"),
     });
-  if (manual)
-    notices.unshift({
-      kind: "update",
-      revision: manual,
-      icon: ArrowUpRight,
-      title: t("已打开发布页", "Releases opened"),
-      body: t(
-        "可在发布页查看更新说明并手动下载。",
-        "See release notes and download updates manually.",
-      ),
-      action: t("查看发布页", "View releases"),
-      run: releases,
-    });
-
   const status = (n: Notice) =>
     flags[n.kind]?.revision === n.revision ? flags[n.kind]?.state : undefined;
   const visible = notices.filter((n) => status(n) !== "cleared");
@@ -161,17 +147,6 @@ export function GatewayAndInbox({ d }: { d: Desktop }) {
   }
   return (
     <div className="ob-actions">
-      <button
-        className="ob-gateway"
-        disabled={d.busy}
-        onClick={() => d.ping()}
-        data-health={edge === undefined ? "unknown" : edge ? "ok" : "offline"}
-        aria-label={label + " · " + t("刷新连接", "Refresh connection")}
-        title={label + " · " + t("刷新连接", "Refresh connection")}
-      >
-        <i />
-        <span>{label}</span>
-      </button>
       <Popover.Root open={open} onOpenChange={toggle}>
         <Popover.Trigger
           aria-label={title}
@@ -179,7 +154,7 @@ export function GatewayAndInbox({ d }: { d: Desktop }) {
           className="ob-bell"
           data-unread={unread}
         >
-          <Bell size={16} />
+          <Bell size={17} />
           {unread && <i aria-label={t("有未读通知", "Unread notifications")} />}
         </Popover.Trigger>
         <Popover.Portal>
@@ -207,12 +182,6 @@ export function GatewayAndInbox({ d }: { d: Desktop }) {
               >
                 {t("清空", "Clear")}
               </button>
-              <Popover.Close
-                className="v-close"
-                aria-label={t("关闭", "Close")}
-              >
-                <X size={15} />
-              </Popover.Close>
             </div>
             <div className="ob-inbox-list">
               {visible.map((n) => (
@@ -243,15 +212,20 @@ export function GatewayAndInbox({ d }: { d: Desktop }) {
                 </p>
               )}
             </div>
-            <div className="ob-inbox-foot">
-              <button className="v-link" disabled={d.busy} onClick={releases}>
-                {t("手动检查更新", "Check for updates")}
-                <ArrowUpRight size={13} />
-              </button>
-            </div>
           </Popover.Content>
         </Popover.Portal>
       </Popover.Root>
+      <button
+        className="ob-gateway"
+        disabled={d.busy}
+        onClick={() => d.ping()}
+        data-health={edge === undefined ? "unknown" : edge ? "ok" : "offline"}
+        aria-label={label}
+        title={label}
+      >
+        <Cloud size={17} />
+        <i aria-hidden="true" />
+      </button>
     </div>
   );
 }

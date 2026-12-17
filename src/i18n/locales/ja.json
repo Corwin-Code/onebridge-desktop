@@ -49,7 +49,7 @@
     "diagnostics": "Free diagnostics",
     "wallet": "Wallet",
     "available": "Available credit",
-    "held": "Reserved",
+    "held": "確保済みの金額",
     "spent": "Spent today",
     "savings": "Cache savings",
     "trialPosted": "¥3 trial credit added.",
@@ -1890,7 +1890,7 @@
   },
   "providerForm": {
     "billingMultiplier": "プロバイダーの料金係数",
-    "billingMultiplierHelp": "このプロバイダーの全モデルの参考価格にこの値を掛けて、ローカルルーティング経由のリクエストにかかった費用を見積もります。0.5 は半額、空欄は 1 倍です。今後のリクエストにのみ適用されます。ルーティングを使わない直結モードでは、セッション記録から取り込んだ使用量は引き続き 1 倍で集計されます。",
+    "billingMultiplierHelp": "各モデルの単価にこの値を掛けて、ローカルルーティング経由のリクエストにかかった費用を見積もります。0.5 は半額、空欄は 1 倍です。今後のリクエストにのみ適用されます。ルーティングを使わない直結モードでは、セッション記録から取り込んだ使用量は引き続き 1 倍で集計されます。",
     "billingMultiplierInvalid": "0 から 1000 までの数値を入力するか、空欄のまま 1 倍にしてください。",
     "nativeConfig": {
       "title": "設定ファイル {{path}}（このプロバイダーのみ）",

@@ -49,7 +49,7 @@
     "diagnostics": "免費診斷",
     "wallet": "錢包",
     "available": "可用額度",
-    "held": "預留中",
+    "held": "預留金額",
     "spent": "今日消費",
     "savings": "快取節省",
     "trialPosted": "¥3 試用額度已入帳。",
@@ -1890,7 +1890,7 @@
   },
   "providerForm": {
     "billingMultiplier": "自訂服務的費用係數",
-    "billingMultiplierHelp": "該供應商所有模型的參考價都乘以這個值，用來估算經本機路由的請求花了多少錢。0.5 即半價，留空為 1 倍。只影響之後的請求；不開路由（直連）時從會話記錄匯入的用量仍按 1 倍統計。",
+    "billingMultiplierHelp": "各模型的單價乘以這個值，用來估算經本機路由的請求花了多少錢。0.5 即半價，留空為 1 倍。只影響之後的請求；不開路由（直連）時從會話記錄匯入的用量仍按 1 倍統計。",
     "billingMultiplierInvalid": "請輸入 0 到 1000 的數字，或留空使用 1 倍。",
     "nativeConfig": {
       "title": "設定檔 {{path}}（只顯示這一家）",
