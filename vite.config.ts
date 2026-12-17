@@ -5,11 +5,6 @@ import { codeInspectorPlugin } from "code-inspector-plugin";
 
 export default defineConfig(({ command }) => ({
   root: "src",
-  define: {
-    "import.meta.env.ONEBRIDGE_UPDATER_ENABLED": JSON.stringify(
-      Boolean(process.env.ONEBRIDGE_UPDATER_PUBLIC_KEY),
-    ),
-  },
   plugins: [
     command === "serve" &&
       codeInspectorPlugin({

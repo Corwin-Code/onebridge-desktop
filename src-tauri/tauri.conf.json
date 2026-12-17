@@ -63,10 +63,6 @@
       "desktop": {
         "schemes": ["onebridge"]
       }
-    },
-    "updater": {
-      "pubkey": "",
-      "endpoints": ["https://github.com/Corwin-Code/onebridge-desktop/releases/latest/download/latest.json"]
     }
   }
 }

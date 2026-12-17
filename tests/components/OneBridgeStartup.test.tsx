@@ -1,6 +1,6 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { DatabaseUpgrade } from "@/components/DatabaseUpgrade";
 
@@ -21,9 +21,26 @@ describe("OneBridge offline startup", () => {
     expect(source("src-tauri/src/lib.rs")).not.toMatch(
       /app_update::(?:spawn|download|check)|check_app_update_available/,
     );
-    expect(source("src-tauri/src/app_update.rs")).not.toMatch(
-      /tokio::time::(?:sleep|interval)|spawn_background_loop/,
+    expect(source("src-tauri/src/lib.rs")).not.toMatch(
+      /tauri_plugin_updater|install_update_and_restart|check_for_updates/,
     );
+    expect(
+      JSON.parse(source("src-tauri/tauri.conf.json")).plugins,
+    ).not.toHaveProperty("updater");
+    expect(source("src-tauri/capabilities/default.json")).not.toContain(
+      "updater:",
+    );
+    for (const file of [
+      "src/lib/updater.ts",
+      "src/components/settings/AboutSection.tsx",
+      "src/lib/whatsNew.ts",
+      "src/components/DatabaseUpgrade.tsx",
+      "src/components/shell/NewLayoutDialog.tsx",
+    ]) {
+      expect(source(file), file).not.toMatch(
+        /github\.com\/[^"\s]+\/releases|plugin-updater|install_update_and_restart|check_for_updates/i,
+      );
+    }
   });
 
   it("opens database recovery locally without looking up a release", () => {
@@ -32,6 +49,10 @@ describe("OneBridge offline startup", () => {
     );
     expect(screen.getByText("dbUpgrade.title")).toBeInTheDocument();
     expect(invoke).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText("dbUpgrade.openReleases"));
+    expect(invoke).toHaveBeenCalledWith("open_external", {
+      url: "https://onebridge.site/downloads",
+    });
   });
 
   it("ships no startup update notice in any locale", () => {

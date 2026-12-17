@@ -213,7 +213,7 @@ export function useDesktop() {
     return () => clearTimeout(timer);
   }, [deadline]);
   const [local, setLocal] = useState<Local>();
-  const prefs = usePreferences(local?.email);
+  const prefs = usePreferences(local?.signed_in ? local.email : undefined);
   const [workspace, setWorkspace] = useState<Workspace>({});
   const [installed, setInstalled] = useState<Partial<Record<Tool, boolean>>>(
     {},
@@ -507,6 +507,7 @@ export function useDesktop() {
     modal,
     open,
     messages,
+    notify,
     message: messages.at(-1)?.text,
     error,
     busy,

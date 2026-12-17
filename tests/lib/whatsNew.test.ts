@@ -89,10 +89,8 @@ describe("language and links", () => {
 
   it("opens release notes only on the OneBridge repository", () => {
     expect(changelogUrl("en", "4.0.2")).toBe(
-      "https://github.com/Corwin-Code/onebridge-desktop/releases/tag/v4.0.2",
+      "https://onebridge.site/downloads",
     );
-    expect(changelogUrl("zh-TW")).toBe(
-      "https://github.com/Corwin-Code/onebridge-desktop/releases",
-    );
+    expect(changelogUrl("zh-TW")).toBe("https://onebridge.site/downloads");
   });
 });

@@ -79,7 +79,7 @@ describe("NewLayoutDialog", () => {
     );
     await waitFor(() =>
       expect(mocks.openExternal).toHaveBeenCalledWith(
-        "https://github.com/Corwin-Code/onebridge-desktop/releases",
+        "https://onebridge.site/downloads",
       ),
     );
     await waitFor(() =>

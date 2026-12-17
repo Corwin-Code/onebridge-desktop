@@ -1,3 +1,4 @@
+import { downloadsUrl } from "@/lib/updater";
 import { compareVersions } from "@/lib/version";
 
 /**
@@ -88,13 +89,6 @@ export function resolveWhatsNewLanguage(language: string): WhatsNewLanguage {
     : "en";
 }
 
-/** 仅在用户点击更新说明时打开项目发布页。 */
-export function changelogUrl(
-  _language: WhatsNewLanguage,
-  version?: string,
-): string {
-  const base = "https://github.com/Corwin-Code/onebridge-desktop/releases";
-  return version && /^\d+\.\d+\.\d+(?:[-+][\w.-]+)?$/.test(version)
-    ? `${base}/tag/v${version}`
-    : base;
+export function changelogUrl(_language: WhatsNewLanguage, _version?: string) {
+  return downloadsUrl;
 }

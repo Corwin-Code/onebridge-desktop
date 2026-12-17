@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
 import { useEffect, useLayoutEffect, useState } from "react";
+import { useAccountProfile } from "./Account";
 import { settingsApi } from "@/lib/api/settings";
 import { syncLanguageFromSettings } from "@/i18n";
 
@@ -39,17 +40,6 @@ export function useScheme(mode: string) {
     return () => q?.removeEventListener?.("change", apply);
   }, [mode]);
 }
-function profile(email: string) {
-  const key = "onebridge.user." + email.toLowerCase();
-  const read = (field: string) => localStorage.getItem(key + "." + field);
-  const nickname = read("nickname") ?? email.split("@")[0] ?? "";
-  const raw = read("avatar") || "";
-  const avatar =
-    /^data:image\/(?:png|webp|jpeg);base64,[a-zA-Z0-9+/]+={0,2}$/.test(raw)
-      ? raw
-      : "";
-  return { key, nickname, avatar };
-}
 export function usePreferences(email = "") {
   const { i18n } = useTranslation();
   const [theme, showTheme] = useState(() => pref("onebridge.themeMode", modes));
@@ -60,8 +50,7 @@ export function usePreferences(email = "") {
     () => localStorage.getItem("onebridge.tray") !== "off",
   );
   const [globalReady, ready] = useState(false);
-  const [user, update] = useState(() => profile(email));
-  useLayoutEffect(() => update(profile(email)), [email]);
+  const { user, setUser, refreshProfile } = useAccountProfile(email);
   useScheme(theme);
   useEffect(() => {
     let active = true;
@@ -92,6 +81,8 @@ export function usePreferences(email = "") {
     .slice(0, 4);
   return {
     user,
+    setUser,
+    refreshProfile,
     name,
     initials,
     theme,
@@ -102,13 +93,6 @@ export function usePreferences(email = "") {
       i18n.language in languages
         ? (i18n.language as keyof typeof languages)
         : ("en" as const),
-    setUser(field: "nickname" | "avatar", value: string) {
-      if (value) localStorage.setItem(user.key + "." + field, value);
-      else localStorage.removeItem(user.key + "." + field);
-      update((prev) =>
-        prev.key === user.key ? { ...prev, [field]: value } : prev,
-      );
-    },
     setTheme(value: Mode) {
       localStorage.setItem("onebridge.themeMode", value);
       showTheme(value);
