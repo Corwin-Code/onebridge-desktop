@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { Github } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -164,7 +165,7 @@ export function OneBridgeLogin({
   }
   return (
     <section
-      className="max-w-lg space-y-3 rounded-lg border p-5"
+      className="ob-login max-w-lg space-y-3 rounded-lg border p-5"
       aria-label={t("onebridge.login")}
     >
       {error && <p role="alert">{error}</p>}
@@ -302,7 +303,7 @@ export function OneBridgeLogin({
         )}
       </form>
       {!second && (
-        <div className="flex gap-2">
+        <div className="ob-oauth flex gap-2">
           {["github", "google"].map((provider) => (
             <button
               key={provider}
@@ -319,6 +320,13 @@ export function OneBridgeLogin({
                 })
               }
             >
+              {provider === "github" ? (
+                <Github aria-hidden="true" size={16} />
+              ) : (
+                <span className="ob-google" aria-hidden="true">
+                  G
+                </span>
+              )}
               {t("onebridge.providerLogin", {
                 provider: provider === "github" ? "GitHub" : "Google",
               })}

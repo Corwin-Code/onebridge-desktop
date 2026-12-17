@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import * as Dialog from "@radix-ui/react-dialog";
+import { X } from "lucide-react";
+import "./OneBridgeWindow.css";
 import i18n from "@/i18n";
 import { settingsApi } from "@/lib/api/settings";
 import { mcpApi } from "@/lib/api/mcp";
@@ -55,7 +59,6 @@ export default function OneBridgeWindow() {
       local.signed_in
         ? call<{
             available_units: string;
-            held_units: string;
             recent_usage: Usage[];
           }>("summary")
         : undefined,
@@ -85,7 +88,6 @@ export default function OneBridgeWindow() {
         ),
         origin: local.origin,
         available: summary?.available_units,
-        held: summary?.held_units,
         recent: summary?.recent_usage ?? [],
         bindings:
           bindings?.items.map(({ label, tool, status }) => ({
@@ -113,6 +115,13 @@ export default function OneBridgeWindow() {
     channel.current = ports.port1;
     ports.port1.onmessage = async ({ data }) => {
       try {
+        if (data.name === "drag")
+          return await getCurrentWindow().startDragging();
+        if (data.name === "maximize")
+          return await getCurrentWindow().toggleMaximize();
+        if (data.name === "minimize")
+          return await getCurrentWindow().minimize();
+        if (data.name === "close") return await getCurrentWindow().close();
         if (data.name === "refreshModels") {
           await refreshModels();
           return;
@@ -150,9 +159,15 @@ export default function OneBridgeWindow() {
           )
         ) {
           const local = await call<Local>("local");
-          setPanel(
-            data.name === "auth" && local.signed_in ? "devices" : data.name,
-          );
+          if (
+            data.name === "auth" ||
+            (!local.signed_in && ["devices", "billing"].includes(data.name))
+          ) {
+            setSecond(Boolean(local.requires_2fa));
+            setPanel("auth");
+          } else {
+            setPanel(data.name);
+          }
           return;
         }
         if (data.name !== "connect" || busy.current) return;
@@ -222,35 +237,62 @@ export default function OneBridgeWindow() {
     void reload().catch((e) => notify(String(e)));
   }
   return (
-    <div className="h-screen w-full bg-white">
+    <div className="ob-window">
       <iframe
         ref={frame}
         onLoad={loaded}
         title="OneBridge Desktop"
         src="./window/index.html"
-        className="block h-full w-full border-0"
       />
       {panel && (
-        <dialog
+        <Dialog.Root
           open
-          className="fixed inset-0 z-50 m-auto max-h-[90vh] w-[min(94vw,65rem)] overflow-auto rounded-3xl border bg-white p-6 text-stone-900 shadow-2xl"
-          onCancel={close}
+          onOpenChange={(open) => {
+            if (!open) close();
+          }}
         >
-          <button
-            type="button"
-            className="mb-4 rounded-xl border px-4 py-2"
-            onClick={close}
-          >
-            {lang === "en" ? "Close" : "关闭"}
-          </button>
-          {panel === "auth" ? (
-            <OneBridgeLogin requiresSecondFactor={second} onLogin={close} />
-          ) : panel === "providers" || panel === "extensions" ? (
-            <App />
-          ) : (
-            <Simple onPro={() => setPanel("providers")} />
-          )}
-        </dialog>
+          <Dialog.Portal>
+            <Dialog.Overlay className="ob-overlay" />
+            <Dialog.Content
+              className={panel === "auth" ? "ob-dialog ob-auth" : "ob-dialog"}
+              aria-describedby={undefined}
+              onOpenAutoFocus={(event) => {
+                if (panel !== "auth") return;
+                const input = (event.target as HTMLElement).querySelector(
+                  "input",
+                );
+                if (input) {
+                  event.preventDefault();
+                  input.focus();
+                }
+              }}
+            >
+              <div className="ob-dialog-heading">
+                <Dialog.Title>
+                  <img src="./window/brand.svg" width={26} height={26} alt="" />
+                  {panel === "auth"
+                    ? lang === "en"
+                      ? "Sign in to OneBridge"
+                      : "登录 OneBridge"
+                    : "OneBridge"}
+                </Dialog.Title>
+                <Dialog.Close
+                  className="ob-close"
+                  aria-label={lang === "en" ? "Close" : "关闭"}
+                >
+                  <X aria-hidden="true" size={19} />
+                </Dialog.Close>
+              </div>
+              {panel === "auth" ? (
+                <OneBridgeLogin requiresSecondFactor={second} onLogin={close} />
+              ) : panel === "providers" || panel === "extensions" ? (
+                <App />
+              ) : (
+                <Simple onPro={() => setPanel("providers")} />
+              )}
+            </Dialog.Content>
+          </Dialog.Portal>
+        </Dialog.Root>
       )}
     </div>
   );

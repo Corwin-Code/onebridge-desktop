@@ -12,6 +12,8 @@ use std::{path::Path, time::Duration};
 use tokio::sync::Mutex;
 use uuid::Uuid;
 
+const DEVICE_CONTRACT: &str = env!("ONEBRIDGE_CONTRACT_VERSION");
+
 static SERIAL: Mutex<()> = Mutex::const_new(());
 static CHALLENGE: Mutex<Option<String>> = Mutex::const_new(None);
 #[derive(Deserialize)]
@@ -177,7 +179,7 @@ impl Api {
         let mut req = self
             .http
             .request(method, format!("{}{}", self.base, path))
-            .header("OneBridge-Contract", "0.1.0-draft.4");
+            .header("OneBridge-Contract", DEVICE_CONTRACT);
         if let Some(key) = device {
             req = req.header("x-api-key", key)
         }
@@ -263,6 +265,28 @@ impl Api {
         }
     }
 }
+fn validate_profile(profile: &Value) -> Result<(), String> {
+    if profile["contract_version"] != DEVICE_CONTRACT
+        || profile["credit_scale"] != 8
+        || profile["credit_currency"] != "CNY"
+    {
+        return Err("网关契约或币种不兼容".into());
+    }
+    Ok(())
+}
+
+fn validate_takeover(profile: &Value, tool: Tool, model: &str) -> Result<(), String> {
+    validate_profile(profile)?;
+    if !profile["routes"].as_array().is_some_and(|routes| {
+        routes
+            .iter()
+            .any(|route| route["model"] == model && route["tool"] == tool.name())
+    }) {
+        return Err("此模型已不可用，请重新选择".into());
+    }
+    Ok(())
+}
+
 fn valid_id(v: &str) -> bool {
     !v.is_empty()
         && v.len() <= 100
@@ -406,12 +430,7 @@ pub(crate) async fn onebridge_action(
             let profile = Api::new()?
                 .call(Method::GET, "/api/v1/client/profile", None, None)
                 .await?;
-            if profile["contract_version"] != env!("ONEBRIDGE_CONTRACT_VERSION")
-                || profile["credit_scale"] != 8
-                || profile["credit_currency"] != "CNY"
-            {
-                return Err("网关契约或币种不兼容".into());
-            }
+            validate_profile(&profile)?;
             Ok(profile)
         }
         Action::Summary => {
@@ -517,18 +536,7 @@ pub(crate) async fn onebridge_action(
             let profile = api
                 .call(Method::GET, "/api/v1/client/profile", None, None)
                 .await?;
-            let allowed = profile["routes"].as_array().is_some_and(|routes| {
-                routes
-                    .iter()
-                    .any(|route| route["model"] == model && route["tool"] == tool.name())
-            });
-            if profile["contract_version"] != env!("ONEBRIDGE_CONTRACT_VERSION")
-                || profile["credit_currency"] != "CNY"
-                || profile["credit_scale"] != 8
-                || !allowed
-            {
-                return Err("此模型已不可用，请重新选择".into());
-            }
+            validate_takeover(&profile, tool, &model)?;
             let (record, operation) = bind_op(&folder, tool, &expected)?;
             let mut body = json!({
                 "installation_id": managed::installation()?, "tool": tool.name(), "label": "OneBridge Desktop"
@@ -602,6 +610,66 @@ pub(crate) async fn onebridge_action(
                 managed::forget(&folder, tool)?;
             }
             Ok(json!({"restored": true, "revoked": revoked}))
+        }
+    }
+}
+
+#[cfg(test)]
+mod contract_tests {
+    use super::*;
+    use axum::{http::HeaderMap, routing::get, Json, Router};
+
+    #[tokio::test]
+    async fn profile_header_and_takeover_share_the_locked_device_contract() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let server = Router::new().route("/api/v1/client/profile", get(|headers: HeaderMap| async move {
+            let version = headers["OneBridge-Contract"].to_str().unwrap();
+            assert_eq!(version, "0.1.0-draft.4");
+            Json(json!({"code":0,"data":{
+                "contract_version":version,"credit_scale":8,"credit_currency":"CNY",
+                "routes":[{"model":"a","tool":"claude_code"},{"model":"b","tool":"codex_cli"},{"model":"b","tool":"workbuddy"}]
+            }}))
+        }));
+        let task = tokio::spawn(async move { axum::serve(listener, server).await.unwrap() });
+        let api = Api {
+            base,
+            http: Client::builder()
+                .no_proxy()
+                .timeout(Duration::from_secs(5))
+                .build()
+                .unwrap(),
+        };
+        let profile = api
+            .send(
+                Method::GET,
+                "/api/v1/client/profile",
+                None,
+                Some("fixture"),
+                None,
+            )
+            .await
+            .map_err(|e| e.reason)
+            .unwrap();
+        task.abort();
+        validate_profile(&profile).unwrap();
+        for (tool, model) in [
+            (Tool::ClaudeCode, "a"),
+            (Tool::CodexCli, "b"),
+            (Tool::WorkBuddy, "b"),
+        ] {
+            validate_takeover(&profile, tool, model).unwrap();
+        }
+        assert!(validate_takeover(&profile, Tool::CodexCli, "a").is_err());
+        for (field, value) in [
+            ("contract_version", json!("0.1.0-draft.2")),
+            ("credit_currency", json!("USD")),
+            ("credit_scale", json!(2)),
+        ] {
+            let mut invalid = profile.clone();
+            invalid[field] = value;
+            assert!(validate_profile(&invalid).is_err());
+            assert!(validate_takeover(&invalid, Tool::CodexCli, "b").is_err());
         }
     }
 }

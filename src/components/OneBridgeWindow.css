@@ -1,0 +1,211 @@
+.ob-window,
+.ob-window > iframe {
+  position: fixed;
+  inset: 0;
+  display: block;
+  width: 100vw;
+  height: 100vh;
+  border: 0;
+  overflow: hidden;
+  background: #faf9f5;
+  color-scheme: light;
+}
+
+.ob-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: rgb(20 20 19 / 34%);
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+}
+
+.ob-dialog {
+  position: fixed;
+  z-index: 51;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  box-sizing: border-box;
+  width: min(1040px, 94vw);
+  max-height: calc(100vh - 48px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid #e8e6df;
+  border-radius: 22px;
+  padding: 24px;
+  background: #fff;
+  color: #141413;
+  color-scheme: light;
+  box-shadow:
+    0 24px 80px rgb(20 20 19 / 16%),
+    0 4px 16px rgb(20 20 19 / 6%);
+}
+.ob-dialog-heading,
+.ob-dialog-heading h2,
+.ob-close {
+  display: flex;
+  align-items: center;
+}
+.ob-dialog-heading {
+  justify-content: space-between;
+  margin-bottom: 24px;
+}
+.ob-dialog-heading h2 {
+  gap: 10px;
+  margin: 0;
+  color: #141413;
+  font-size: 20px;
+  font-weight: 650;
+  line-height: 1.4;
+  letter-spacing: -0.03em;
+}
+.ob-close {
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  color: #686761;
+  background: transparent;
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+}
+.ob-close:hover {
+  background: #f4f3ed;
+  color: #141413;
+}
+.ob-auth {
+  width: min(424px, calc(100vw - 32px));
+  padding: clamp(20px, 4vw, 30px);
+}
+.ob-auth .ob-login {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.ob-auth .ob-login > * + * {
+  margin-top: 20px;
+}
+.ob-auth [role="tablist"],
+.ob-auth .ob-oauth {
+  display: grid;
+  gap: 4px;
+  grid-template-columns: 1.25fr 1fr;
+}
+.ob-auth [role="tablist"] {
+  background: #f4f3ee;
+  border-radius: 12px;
+  padding: 4px;
+}
+.ob-auth .ob-login button {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #e6e4dc;
+  border-radius: 10px;
+  padding: 9px 6px;
+  font-weight: 550;
+  font-size: 13px;
+  line-height: 20px;
+  background: #fff;
+  color: #343430;
+  cursor: pointer;
+}
+.ob-auth .ob-login button:hover:enabled {
+  background: #faf9f5;
+}
+.ob-auth .ob-login [role="tab"] {
+  border-color: transparent;
+  padding: 7px 3px;
+  color: #686761;
+  background: transparent;
+}
+.ob-auth [role="tab"][aria-selected="true"] {
+  color: #141413;
+  background: #fff;
+  box-shadow: 0 1px 4px rgb(20 20 19 / 10%);
+}
+.ob-auth label {
+  display: block;
+  font-weight: 550;
+  color: #383832;
+}
+.ob-auth .ob-login form > * + * {
+  margin-top: 16px;
+}
+.ob-auth .ob-login input {
+  display: block;
+  width: 100%;
+  height: 44px;
+  margin-top: 7px;
+  padding: 0 13px;
+  border-radius: 10px;
+  border: 1px solid #dcdad2;
+  background: white;
+  font-size: 15px;
+  font-weight: 400;
+  color: #141413;
+  box-sizing: border-box;
+  box-shadow: none;
+}
+.ob-auth .ob-login input:focus {
+  outline: none;
+  border-color: #0f766e;
+  box-shadow: 0 0 0 3px rgb(15 118 110 / 13%);
+}
+.ob-auth .ob-login form button {
+  width: 100%;
+}
+.ob-auth .ob-login form button:not([type="button"]) {
+  padding: 12px;
+  border: none;
+  background: #d97757;
+  color: white;
+  font-size: 15px;
+  font-weight: 650;
+}
+.ob-auth .ob-login form button:not([type="button"]):hover:enabled {
+  background: #bf6042;
+}
+.ob-auth .ob-login button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.ob-dialog button:focus-visible {
+  outline: 2px solid #0f766e;
+  outline-offset: 2px;
+}
+.ob-auth .ob-oauth {
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  padding-top: 20px;
+  border-top: 1px solid #eeece5;
+}
+.ob-google {
+  font:
+    bold 16px Arial,
+    sans-serif;
+}
+.ob-auth [role="alert"],
+.ob-auth [role="status"] {
+  overflow-wrap: anywhere;
+  background: #faf9f5;
+  color: #595850;
+  padding: 10px 12px;
+  border-radius: 10px;
+}
+.ob-auth [role="alert"] {
+  background: #fff2ee;
+  color: #9f4228;
+}
+@media (max-width: 420px) {
+  .ob-auth [role="tablist"] {
+    grid-template-columns: 1fr;
+  }
+  .ob-auth .ob-oauth {
+    gap: 6px;
+  }
+}
