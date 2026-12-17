@@ -5,7 +5,7 @@ import {
   Cpu,
   FileCode2,
   LayoutGrid,
-  RefreshCw,
+  Stethoscope,
   SquareTerminal,
   Zap,
 } from "lucide-react";
@@ -22,7 +22,7 @@ const icons = {
   codex_cli: Cpu,
   workbuddy: LayoutGrid,
 };
-const installs = {
+export const installs = {
   claude_code: "npm install -g @anthropic-ai/claude-code",
   codex_cli: "npm install -g @openai/codex",
   workbuddy: "brew install --cask workbuddy",
@@ -33,7 +33,7 @@ function ToolCard({ d, tool }: { d: Desktop; tool: Tool }) {
   const Icon = icons[tool],
     model = d.selected(tool),
     connected = d.connected(tool),
-    version = d.versions[tool];
+    installed = d.installed[tool];
   const label = t("默认模型", "Default model");
   const description = {
     claude_code: t(
@@ -62,13 +62,13 @@ function ToolCard({ d, tool }: { d: Desktop; tool: Tool }) {
               <span className={"v-pill " + (connected ? "positive" : "")}>
                 <i className="v-dot" />
                 {connected
-                  ? t("已接通", "Connected")
+                  ? installed
+                    ? t("已接通", "Connected")
+                    : t("已写入配置", "Configured")
                   : t("待接通", "Not connected")}
               </span>
-              {version ? (
-                <span className="v-tag">
-                  {t("本机", "Local")} v{version.replace(/^v/, "")}
-                </span>
+              {installed ? (
+                <span className="v-tag">{t("本机已安装", "Installed")}</span>
               ) : (
                 <span className="v-tag orange">
                   {t("PATH 未检测到命令", "Command not found in PATH")}
@@ -79,14 +79,19 @@ function ToolCard({ d, tool }: { d: Desktop; tool: Tool }) {
               )}
             </div>
             <p>
-              {version ? (
+              {installed ? (
                 description[tool]
               ) : (
                 <>
-                  {t(
-                    "未在系统 PATH 中发现可执行文件，可先写入配置并在安装后生效",
-                    "Configure now and use after installation",
-                  )}{" "}
+                  {connected
+                    ? t(
+                        "配置已就绪，安装后即可使用",
+                        "Ready after installation",
+                      )
+                    : t(
+                        "可提前写入配置，安装后生效",
+                        "Configure now and use after installation",
+                      )}{" "}
                   ·{" "}
                   <button
                     className="v-link"
@@ -113,7 +118,8 @@ function ToolCard({ d, tool }: { d: Desktop; tool: Tool }) {
             disabled={busy}
             onClick={() => d.ping(tool)}
           >
-            {t("测试连通", "Test connection")}
+            <Zap size={13} />
+            {t("测速", "Latency")}
           </button>
           <button
             className={"v-btn " + (d.managed(tool) ? "muted" : "teal")}
@@ -122,9 +128,7 @@ function ToolCard({ d, tool }: { d: Desktop; tool: Tool }) {
               d.managed(tool) ? d.disconnect(tool) : void d.connect([tool])
             }
           >
-            {d.managed(tool)
-              ? t("断开接管", "Disconnect")
-              : t("接通此工具", "Connect tool")}
+            {d.managed(tool) ? t("断开", "Disconnect") : t("接通", "Connect")}
           </button>
         </div>
       </div>
@@ -142,13 +146,7 @@ function ToolCard({ d, tool }: { d: Desktop; tool: Tool }) {
             >
               <span>
                 {model
-                  ? model.display_name +
-                    " · " +
-                    t("入 ", "In ") +
-                    price(model.input_price_cny) +
-                    " / " +
-                    t("出 ", "Out ") +
-                    price(model.output_price_cny)
+                  ? model.display_name
                   : t("精选模型接入中", "Models coming soon")}
               </span>
               <Select.Icon>
@@ -170,12 +168,6 @@ function ToolCard({ d, tool }: { d: Desktop; tool: Tool }) {
                       className="v-option"
                     >
                       <Select.ItemText>{m.display_name}</Select.ItemText>
-                      <small>
-                        {t("入 ", "In ")}
-                        {price(m.input_price_cny)} · {t("出 ", "Out ")}
-                        {price(m.output_price_cny)} · {t("缓读 ", "Cached ")}
-                        {price(m.cache_read_price_cny)}
-                      </small>
                     </Select.Item>
                   ))}
                 </Select.Viewport>
@@ -183,9 +175,11 @@ function ToolCard({ d, tool }: { d: Desktop; tool: Tool }) {
             </Select.Portal>
           </Select.Root>
           {model && (
-            <span className="v-green v-mono">
-              {t("缓读 ", "Cached ")}
-              {price(model.cache_read_price_cny)}/1M
+            <span className="v-rates">
+              {t("入", "In")} {price(model.input_price_cny)} ·{" "}
+              {t("缓", "Cache")} {price(model.cache_read_price_cny)} ·{" "}
+              {t("出", "Out")} {price(model.output_price_cny)}{" "}
+              <small>/1M</small>
             </span>
           )}
         </div>
@@ -196,7 +190,7 @@ function ToolCard({ d, tool }: { d: Desktop; tool: Tool }) {
             onClick={() => d.open({ kind: "config", tool })}
           >
             <FileCode2 size={14} />
-            {t("查看配置", "View config")}
+            {t("配置与 Diff", "Config & Diff")}
           </button>
         </div>
       </div>
@@ -227,7 +221,7 @@ export function Tools({ d }: { d: Desktop }) {
       <div className="v-card v-bar v-between">
         <div>
           <div className="v-row">
-            <h1>{t("我的 CLI 工具", "My CLI tools")}</h1>
+            <h1>{t("我的工具", "My tools")}</h1>
             <span className={"v-pill " + (all ? "positive" : "")}>
               {t("已接通", "Connected")} {d.count} / 3
             </span>
@@ -248,18 +242,10 @@ export function Tools({ d }: { d: Desktop }) {
           <button
             className="v-btn canvas"
             disabled={d.busy}
-            onClick={() =>
-              void d.run(
-                async () => {
-                  await d.scan();
-                  await d.refresh();
-                },
-                t("环境检测完成", "Environment checked"),
-              )
-            }
+            onClick={() => d.open({ kind: "doctor" })}
           >
-            <RefreshCw />
-            {t("检测环境", "Scan environment")}
+            <Stethoscope />
+            {t("环境诊断 Doctor", "Environment Doctor")}
           </button>
           <button
             className={"v-btn " + (all ? "muted" : "teal")}
@@ -284,19 +270,15 @@ export function Tools({ d }: { d: Desktop }) {
         <span>
           {catalog ? (
             <>
-              {t("当前已同步官方价目表", "Official prices")}{" "}
-              <strong className="v-mono">v{catalog.catalog_version}</strong>{" "}
-              {t(
-                "（" + catalog.items.length + " 款模型 · 实时生效）",
-                "(" + catalog.items.length + " models · live)",
-              )}
+              {t("官方价目已同步", "Live prices synced")} ·{" "}
+              {catalog.items.length} {t("款模型", "models")}
             </>
           ) : (
             t("正在同步官方价目表", "Refreshing prices")
           )}
         </span>
-        <button className="v-link" onClick={() => d.navigate("billing")}>
-          {t("查看完整模型单价与消费账单", "See all prices and bills")}
+        <button className="v-link" onClick={() => d.navigate("models")}>
+          {t("查看模型与价目", "See models & prices")}
           <ArrowRight size={14} />
         </button>
       </div>

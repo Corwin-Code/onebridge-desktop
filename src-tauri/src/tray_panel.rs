@@ -1,17 +1,7 @@
-//! 托盘面板：Windows 右键点托盘图标、macOS 左右键点图标时，在图标旁弹出一块玻璃面板，
-//! 列出各应用和在用的供应商；Windows 左键点图标始终打开主界面。
-//! 悬停 / 点一个应用，在旁边展开它的供应商子面板，可搜索、切换。
-//!
-//! - macOS：窗口透明，按前端回报的卡片位置在网页下面垫原生玻璃——macOS 26 用
-//!   `NSGlassEffectView`（Liquid Glass），更早的系统用 `NSVisualEffectView` 的 Popover 材质。
-//!   两块卡片各垫一块，中间留缝。
-//! - Windows：固定透明画布，网页只为卡片绘制不透明背景，两块卡片并成两栏；
-//!   原生窗口区域跟随卡片裁剪，画布其余部分透明且不拦截鼠标。
-//! - Linux：AppIndicator 不派发点击事件，点图标仍是原生菜单，菜单最上面一项打开面板；没有原生模糊，
-//!   使用不透明窗口和实色画布，避开 WebKitGTK 的透明合成问题。
-//!
-//! 面板只换了外观：每一行沿用原生菜单的事件 id，点击走 `tray::handle_tray_menu_event`，
-//! 切换、路由、故障转移的行为和原生菜单一致。窗口懒创建，之后只隐藏不销毁；失焦即隐藏。
+//! The menu bar uses a dedicated webview beside the tray icon. Rust owns
+//! positioning, native material and event routing. The workspace publishes
+//! only display data to this view and handles all model selections.
+//! Linux AppIndicator opens it from the native menu.
 
 use crate::sync_utils::MutexExt;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -26,15 +16,14 @@ use crate::store::AppState;
 pub const PANEL_LABEL: &str = "tray-panel";
 /// Linux 原生菜单里「打开快捷面板」的事件 id。
 pub const OPEN_PANEL_ID: &str = "panel:open";
-/// 点托盘图标出原生菜单还是面板。Linux 只能出原生菜单；其它平台默认出面板，
-/// 设置里打开「原生托盘菜单」（`native_tray_menu`）就挂回原生菜单，不再出面板。
+/// Linux AppIndicator requires a native menu. Other platforms open the widget.
 pub fn uses_native_menu() -> bool {
-    cfg!(target_os = "linux") || crate::settings::get_settings().native_tray_menu
+    cfg!(target_os = "linux")
 }
 
 /// 弹出前发给面板：带上这次的方位，前端据此排版后回报尺寸（`tray_panel_layout`）。
 const SHOW_EVENT: &str = "tray-panel-show";
-/// 收起时发给面板：让隐藏态下的用量页暂停定时轮询。
+/// 收起时清除本次弹出的布局状态。
 const HIDE_EVENT: &str = "tray-panel-hide";
 /// 托盘状态变了（切换、额度、问题区），面板重新取数据。
 const CHANGED_EVENT: &str = "tray-panel-changed";
@@ -435,7 +424,7 @@ fn create_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     *APPLIED_DARK.lock_recover() = None;
     let window =
         WebviewWindowBuilder::new(app, PANEL_LABEL, WebviewUrl::App("tray-panel.html".into()))
-            .title("CC Switch")
+            .title("OneBridge")
             .inner_size(MAIN_WIDTH, 420.0)
             .resizable(false)
             .maximizable(false)
@@ -558,13 +547,8 @@ fn show_at(app: &AppHandle, window: &WebviewWindow, icon: (f64, f64, f64, f64)) 
         }
     });
 
-    // 额度在弹出时顺带刷新：在用的那家（内部 10 秒防抖），以及子面板里其余开了自动查询、
-    // 缓存里还没有或已过期的脚本供应商；查完经 `notify_changed` 更新面板。
-    let app = app.clone();
-    tauri::async_runtime::spawn(async move {
-        crate::tray::refresh_all_usage_in_tray(&app).await;
-        crate::tray::refresh_panel_provider_usage(&app).await;
-    });
+    // The menu bar refreshes the signed-in wallet only. Never run provider scripts.
+    let _ = app.emit_to("main", "onebridge-wallet", ());
 }
 
 /// 点托盘图标：开着就关，关着就在图标旁弹出。`rect` 是点击事件带的图标矩形。

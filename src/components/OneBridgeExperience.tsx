@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
 
+import { usePreferences } from "./onebridge/Preferences";
+import { translate } from "./onebridge/locale";
 import { settingsApi } from "@/lib/api/settings";
 import { refreshModels, usePublicCatalog } from "@/lib/onebridgeCatalog";
 import { subscribeWindowFocus } from "@/lib/windowActivity";
@@ -102,16 +104,13 @@ type Summary = {
   }>;
 };
 type Session = { profile?: Profile; summary?: Summary; devices?: Device[] };
-export type Page =
-  | "tools"
-  | "billing"
-  | "security"
-  | "providers"
-  | "extensions";
+export type Page = "tools" | "models" | "billing" | "extensions";
+export type SettingsTab = "account" | "appearance" | "snapshots" | "desktop";
 export type Overlay =
   | { kind: "login"; connect?: Tool[] }
   | { kind: "config"; tool: Tool }
-  | { kind: "recharge" | "account" | "help" }
+  | { kind: "recharge" | "help" | "palette" | "doctor" | "widget" }
+  | { kind: "settings"; tab?: SettingsTab }
   | { kind: "provider"; tool: Tool }
   | { kind: "mcp" | "prompt" }
   | {
@@ -126,12 +125,18 @@ export const call = <T,>(action: string, fields: object = {}) =>
   invoke<T>("onebridge_action", { request: { action, ...fields } });
 export function formatUnits(
   raw?: string | null,
-  display: "exact" | "balance" | "micro" = "exact",
+  display: "exact" | "balance" | "micro" | "precision" = "exact",
 ) {
   if (raw == null || !/^\d+$/.test(raw)) return "—";
   const units = BigInt(raw);
   const digits =
-    display === "exact" ? 8 : display === "micro" && units < 1000000n ? 4 : 2;
+    display === "precision"
+      ? 6
+      : display === "exact"
+        ? 8
+        : display === "micro" && units < 1000000n
+          ? 4
+          : 2;
   const divisor = 10n ** BigInt(8 - digits);
   const rounded = (units + divisor / 2n) / divisor;
   if (display === "micro" && units > 0n && rounded === 0n) return "< ¥0.0001";
@@ -140,7 +145,9 @@ export function formatUnits(
     "¥" +
     str.slice(0, -digits) +
     "." +
-    str.slice(-digits).replace(/0+$/, "").padEnd(2, "0")
+    (display === "precision"
+      ? str.slice(-digits)
+      : str.slice(-digits).replace(/0+$/, "").padEnd(2, "0"))
   );
 }
 export function price(p: string) {
@@ -155,8 +162,7 @@ export function price(p: string) {
 }
 export function useCopy() {
   const { i18n } = useTranslation();
-  const en = i18n.language.startsWith("en");
-  return (zh: string, english: string) => (en ? english : zh);
+  return (zh: string, english: string) => translate(i18n.language, zh, english);
 }
 export function friendlyError(e: unknown) {
   const msg = e instanceof Error ? e.message : String(e);
@@ -178,8 +184,11 @@ export function useDesktop() {
   const [modal, open] = useState<Overlay | null>(null);
   const [message, notify] = useState("");
   const [local, setLocal] = useState<Local>();
+  const prefs = usePreferences(local?.email);
   const [workspace, setWorkspace] = useState<Workspace>({});
-  const [versions, setVersions] = useState<Partial<Record<Tool, string>>>({});
+  const [installed, setInstalled] = useState<Partial<Record<Tool, boolean>>>(
+    {},
+  );
   const [session, setSession] = useState<Session>({});
   const [picks, pick] = useState<Partial<Record<Tool, string>>>({});
   const [latency, setLatency] = useState<Partial<Record<Tool, number>>>({});
@@ -204,8 +213,10 @@ export function useDesktop() {
     devices.find(
       (b) =>
         b.tool === tool &&
-        (b.binding_id === workspace[tool]?.binding ||
-          b.installation_id === workspace.installation),
+        (workspace[tool]?.binding
+          ? b.binding_id === workspace[tool]?.binding
+          : !!workspace.installation &&
+            b.installation_id === workspace.installation),
     );
   const connected = (tool: Tool) =>
     managed(tool) &&
@@ -245,12 +256,12 @@ export function useDesktop() {
     }
   }, []);
   const scan = useCallback(async () => {
-    const result = await call<Partial<Record<Tool, string>>>("environment");
-    setVersions(result ?? {});
+    const result = await call<Partial<Record<Tool, boolean>>>("environment");
+    setInstalled(result ?? {});
   }, []);
   useEffect(() => {
     void refresh();
-    void scan().catch(() => setVersions({}));
+    void scan().catch(() => setInstalled({}));
     const off = subscribeWindowFocus(() => {
       if (!lock.current) void refresh();
     });
@@ -271,8 +282,6 @@ export function useDesktop() {
       value ? "professional" : "simple",
     );
     setProfessional(value);
-    if (!value && (page === "providers" || page === "extensions"))
-      navigate("tools");
   }
   async function run(fn: () => Promise<void>, success?: string) {
     if (lock.current) return false;
@@ -407,6 +416,7 @@ export function useDesktop() {
       return;
     }
     void run(async () => {
+      setLatency((prev) => ({ ...prev, [tool]: undefined }));
       const start = performance.now();
       const r = await call<{
         edge_reachable: boolean;
@@ -419,16 +429,16 @@ export function useDesktop() {
         (connected(tool) && r.device_check?.state !== "active")
       )
         throw Error("连接未通过，请检查网络");
-      const ms = Math.round(performance.now() - start);
+      const ms = Math.max(1, Math.round(performance.now() - start));
       setLatency((prev) => ({ ...prev, [tool]: ms }));
       notify(
         compact[tool] +
-          t(
-            connected(tool) ? " · 设备连接正常" : " · 网关可达，工具尚未接通",
-            connected(tool)
-              ? " · Device reachable"
-              : " · Gateway reachable, tool disconnected",
-          ) +
+          (connected(tool)
+            ? t(" · 设备连接正常", " · Device reachable")
+            : t(
+                " · 网关可达，工具尚未接通",
+                " · Gateway reachable, tool disconnected",
+              )) +
           " · " +
           ms +
           " ms",
@@ -460,6 +470,7 @@ export function useDesktop() {
   }
   return {
     page,
+    prefs,
     navigate,
     pro,
     setPro,
@@ -474,7 +485,7 @@ export function useDesktop() {
     local,
     workspace,
     signed,
-    versions,
+    installed,
     latency,
     session,
     devices,

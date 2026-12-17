@@ -1,8 +1,8 @@
 //! 托盘菜单（v7）
 //!
-//! 结构：问题区（出问题才有）→ 反馈行（托盘里刚做完要重启才生效的操作）→ 打开 CC Switch →
+//! 结构：问题区（出问题才有）→ 反馈行（托盘里刚做完要重启才生效的操作）→ 打开 OneBridge →
 //! 切换式应用的子菜单（Claude Code、Claude Desktop、Codex、Gemini CLI、Grok Build；在「应用」页
-//! 隐藏的不列）→ 轻量模式 → 打开官方网站 / 退出 CC Switch。累加式应用（OpenCode / OpenClaw /
+//! 隐藏的不列）→ 轻量模式 → 打开官方网站 / 退出 OneBridge。累加式应用（OpenCode / OpenClaw /
 //! Hermes / Pi / MiniMax Code）不进托盘；托盘里不切模式、不启停路由服务。
 //!
 //! 分三层：`collect_*` 从数据库和设备状态读出快照，`build_menu_model` 把快照变成纯数据的菜单
@@ -197,11 +197,11 @@ impl TrayTexts {
     pub fn from_language(language: &str) -> Self {
         match language {
             "en" => Self {
-                show_main: "Open CC Switch",
+                show_main: "Open OneBridge",
                 open_website: "Open official website",
                 lightweight_mode: "Lightweight mode",
-                quit: "Quit CC Switch",
-                quit_stops_routing: "Quit CC Switch (stops the routing service)",
+                quit: "Quit OneBridge",
+                quit_stops_routing: "Quit OneBridge (stops the routing service)",
                 install_update: "Restart to update to v{version}",
                 projects_label: "Projects",
                 no_project_label: "No project",
@@ -224,8 +224,8 @@ impl TrayTexts {
                 problem_attach_failed:
                     "{app}: {mode} couldn't reconnect at startup; back to direct",
                 problem_switch_failed: "{app} didn't switch: {reason}",
-                problem_more: "{count} more issues — open CC Switch to see them",
-                tooltip_problem: "CC Switch · Needs attention: {problem}",
+                problem_more: "{count} more issues — open OneBridge to see them",
+                tooltip_problem: "OneBridge · Needs attention: {problem}",
                 feedback_switched: "{app} switched to {name}. Restart {app} to apply",
                 feedback_stack_default:
                     "{app}'s default provider is now {name}. Restart {app} to apply",
@@ -257,11 +257,11 @@ impl TrayTexts {
                 quota_used: false,
             },
             "ko" => Self {
-                show_main: "CC Switch 열기",
+                show_main: "OneBridge 열기",
                 open_website: "공식 웹사이트 열기",
                 lightweight_mode: "경량 모드",
-                quit: "CC Switch 종료",
-                quit_stops_routing: "CC Switch 종료 (라우팅 서비스 중지)",
+                quit: "OneBridge 종료",
+                quit_stops_routing: "OneBridge 종료 (라우팅 서비스 중지)",
                 install_update: "재시작하여 v{version}(으)로 업데이트",
                 projects_label: "프로젝트",
                 no_project_label: "프로젝트 없음",
@@ -283,8 +283,8 @@ impl TrayTexts {
                 problem_service_down: "라우팅 서비스가 실행 중이 아닙니다 (포트 {port})",
                 problem_attach_failed: "{app}: 이전 {mode} 연결에 실패하여 직접 연결로 돌아갔습니다",
                 problem_switch_failed: "{app} 전환 실패: {reason}",
-                problem_more: "문제 {count}개 더 있음 — CC Switch에서 확인하세요",
-                tooltip_problem: "CC Switch · 확인 필요: {problem}",
+                problem_more: "문제 {count}개 더 있음 — OneBridge에서 확인하세요",
+                tooltip_problem: "OneBridge · 확인 필요: {problem}",
                 feedback_switched: "{app}의 공급자가 {name}(으)로 전환되었습니다. 적용하려면 {app}을(를) 다시 시작하세요",
                 feedback_stack_default: "{app}의 기본 공급자가 {name}(으)로 변경되었습니다. 적용하려면 {app}을(를) 다시 시작하세요",
                 feedback_profile: "{app}에 {name} 프로젝트를 적용했습니다",
@@ -315,11 +315,11 @@ impl TrayTexts {
                 quota_used: false,
             },
             "de" => Self {
-                show_main: "CC Switch öffnen",
+                show_main: "OneBridge öffnen",
                 open_website: "Offizielle Website öffnen",
                 lightweight_mode: "Lightweight-Modus",
-                quit: "CC Switch beenden",
-                quit_stops_routing: "CC Switch beenden (Routing-Dienst wird gestoppt)",
+                quit: "OneBridge beenden",
+                quit_stops_routing: "OneBridge beenden (Routing-Dienst wird gestoppt)",
                 install_update: "Neu starten und auf v{version} aktualisieren",
                 projects_label: "Projekte",
                 no_project_label: "Kein Projekt",
@@ -342,8 +342,8 @@ impl TrayTexts {
                 problem_attach_failed:
                     "{app}: {mode} konnte beim Start nicht wieder verbunden werden; zurück auf Direkt",
                 problem_switch_failed: "{app} wurde nicht umgeschaltet: {reason}",
-                problem_more: "{count} weitere Probleme – zum Ansehen CC Switch öffnen",
-                tooltip_problem: "CC Switch · Erfordert Aufmerksamkeit: {problem}",
+                problem_more: "{count} weitere Probleme – zum Ansehen OneBridge öffnen",
+                tooltip_problem: "OneBridge · Erfordert Aufmerksamkeit: {problem}",
                 feedback_switched: "{app} auf {name} umgeschaltet. {app} neu starten, um es zu übernehmen",
                 feedback_stack_default:
                     "Standardanbieter von {app} ist jetzt {name}. {app} neu starten, um es zu übernehmen",
@@ -375,11 +375,11 @@ impl TrayTexts {
                 quota_used: false,
             },
             "ru" => Self {
-                show_main: "Открыть CC Switch",
+                show_main: "Открыть OneBridge",
                 open_website: "Открыть официальный сайт",
                 lightweight_mode: "Облегчённый режим",
-                quit: "Выйти из CC Switch",
-                quit_stops_routing: "Выйти из CC Switch (служба маршрутизации остановится)",
+                quit: "Выйти из OneBridge",
+                quit_stops_routing: "Выйти из OneBridge (служба маршрутизации остановится)",
                 install_update: "Перезапустить и обновить до v{version}",
                 projects_label: "Проекты",
                 no_project_label: "Без проекта",
@@ -401,8 +401,8 @@ impl TrayTexts {
                 problem_service_down: "Служба маршрутизации не запущена (порт {port})",
                 problem_attach_failed: "{app}: не удалось переподключить {mode} при запуске; включено прямое подключение",
                 problem_switch_failed: "{app} не переключился: {reason}",
-                problem_more: "Ещё проблем: {count} — откройте CC Switch, чтобы посмотреть",
-                tooltip_problem: "CC Switch · Требует внимания: {problem}",
+                problem_more: "Ещё проблем: {count} — откройте OneBridge, чтобы посмотреть",
+                tooltip_problem: "OneBridge · Требует внимания: {problem}",
                 feedback_switched: "{app} переключён на {name}. Перезапустите {app}, чтобы применить",
                 feedback_stack_default: "Провайдер по умолчанию для {app} теперь {name}. Перезапустите {app}, чтобы применить",
                 feedback_profile: "Проект \u{00ab}{name}\u{00bb} применён к {app}",
@@ -433,11 +433,11 @@ impl TrayTexts {
                 quota_used: false,
             },
             "tr" => Self {
-                show_main: "CC Switch'i aç",
+                show_main: "OneBridge'i aç",
                 open_website: "Resmî web sitesini aç",
                 lightweight_mode: "Hafif mod",
-                quit: "CC Switch'ten çık",
-                quit_stops_routing: "CC Switch'ten çık (yönlendirme hizmeti durur)",
+                quit: "OneBridge'ten çık",
+                quit_stops_routing: "OneBridge'ten çık (yönlendirme hizmeti durur)",
                 install_update: "Yeniden başlat ve v{version} sürümüne güncelle",
                 projects_label: "Projeler",
                 no_project_label: "Proje yok",
@@ -459,8 +459,8 @@ impl TrayTexts {
                 problem_service_down: "Yönlendirme hizmeti çalışmıyor (port {port})",
                 problem_attach_failed: "{app}: {mode} başlangıçta yeniden bağlanamadı; doğrudan bağlantıya dönüldü",
                 problem_switch_failed: "{app} geçiş yapamadı: {reason}",
-                problem_more: "{count} sorun daha var — görmek için CC Switch'i açın",
-                tooltip_problem: "CC Switch · İlgilenilmesi gerekiyor: {problem}",
+                problem_more: "{count} sorun daha var — görmek için OneBridge'i açın",
+                tooltip_problem: "OneBridge · İlgilenilmesi gerekiyor: {problem}",
                 feedback_switched: "{app}, {name} sağlayıcısına geçti. Uygulamak için {app} uygulamasını yeniden başlatın",
                 feedback_stack_default: "{app} için varsayılan sağlayıcı artık {name}. Uygulamak için {app} uygulamasını yeniden başlatın",
                 feedback_profile: "{name} projesi {app} uygulamasına uygulandı",
@@ -491,11 +491,11 @@ impl TrayTexts {
                 quota_used: false,
             },
             "ja" => Self {
-                show_main: "CC Switch を開く",
+                show_main: "OneBridge を開く",
                 open_website: "公式サイトを開く",
                 lightweight_mode: "軽量モード",
-                quit: "CC Switch を終了",
-                quit_stops_routing: "CC Switch を終了（ルーティングサービスが停止します）",
+                quit: "OneBridge を終了",
+                quit_stops_routing: "OneBridge を終了（ルーティングサービスが停止します）",
                 install_update: "再起動して v{version} に更新",
                 projects_label: "プロジェクト",
                 no_project_label: "プロジェクトを使用しない",
@@ -518,8 +518,8 @@ impl TrayTexts {
                 problem_attach_failed: "{app}：前回の{mode}に再接続できず、直接接続に戻りました",
                 problem_switch_failed: "{app} を切り替えられませんでした：{reason}",
                 problem_more:
-                    "ほかに {count} 件の問題があります。CC Switch を開いて確認してください",
-                tooltip_problem: "CC Switch · 対応が必要：{problem}",
+                    "ほかに {count} 件の問題があります。OneBridge を開いて確認してください",
+                tooltip_problem: "OneBridge · 対応が必要：{problem}",
                 feedback_switched:
                     "{app} を {name} に切り替えました。反映するには {app} を再起動してください",
                 feedback_stack_default: "{app} のデフォルトのプロバイダーを {name} に変更しました。反映するには {app} を再起動してください",
@@ -551,11 +551,11 @@ impl TrayTexts {
                 quota_used: false,
             },
             "zh-TW" => Self {
-                show_main: "開啟 CC Switch",
+                show_main: "開啟 OneBridge",
                 open_website: "開啟官方網站",
                 lightweight_mode: "輕量模式",
-                quit: "退出 CC Switch",
-                quit_stops_routing: "退出 CC Switch（路由服務會停止）",
+                quit: "退出 OneBridge",
+                quit_stops_routing: "退出 OneBridge（路由服務會停止）",
                 install_update: "重新啟動並更新到 v{version}",
                 projects_label: "專案",
                 no_project_label: "不使用專案",
@@ -577,8 +577,8 @@ impl TrayTexts {
                 problem_service_down: "路由服務沒在執行（連接埠 {port}）",
                 problem_attach_failed: "{app}：上次的{mode}沒能接上，已回到直連",
                 problem_switch_failed: "{app} 沒切換成功：{reason}",
-                problem_more: "還有 {count} 個問題，開啟 CC Switch 查看",
-                tooltip_problem: "CC Switch · 需要處理：{problem}",
+                problem_more: "還有 {count} 個問題，開啟 OneBridge 查看",
+                tooltip_problem: "OneBridge · 需要處理：{problem}",
                 feedback_switched: "{app} 已切換到 {name}，重新啟動 {app} 後生效",
                 feedback_stack_default: "{app} 的預設供應商改為 {name}，重新啟動 {app} 後生效",
                 feedback_profile: "已把專案「{name}」套用到 {app}",
@@ -609,11 +609,11 @@ impl TrayTexts {
                 quota_used: false,
             },
             _ => Self {
-                show_main: "打开 CC Switch",
+                show_main: "打开 OneBridge",
                 open_website: "打开官方网站",
                 lightweight_mode: "轻量模式",
-                quit: "退出 CC Switch",
-                quit_stops_routing: "退出 CC Switch（路由服务会停止）",
+                quit: "退出 OneBridge",
+                quit_stops_routing: "退出 OneBridge（路由服务会停止）",
                 install_update: "重启并更新到 v{version}",
                 projects_label: "项目",
                 no_project_label: "不使用项目",
@@ -635,8 +635,8 @@ impl TrayTexts {
                 problem_service_down: "路由服务没在运行（端口 {port}）",
                 problem_attach_failed: "{app}：上次的{mode}没能接上，已回到直连",
                 problem_switch_failed: "{app} 没切换成功：{reason}",
-                problem_more: "还有 {count} 个问题，打开 CC Switch 查看",
-                tooltip_problem: "CC Switch · 需要处理：{problem}",
+                problem_more: "还有 {count} 个问题，打开 OneBridge 查看",
+                tooltip_problem: "OneBridge · 需要处理：{problem}",
                 feedback_switched: "{app} 已切换到 {name}，重启 {app} 后生效",
                 feedback_stack_default: "{app} 的默认供应商改为 {name}，重启 {app} 后生效",
                 feedback_profile: "已把项目「{name}」用到 {app}",
@@ -2409,7 +2409,7 @@ fn build_menu_model(
         menu.push(TrayEntry::Separator);
     }
 
-    // 窗口找不回来时托盘是唯一入口，「打开 CC Switch」一直放在最上面。
+    // 窗口找不回来时托盘是唯一入口，「打开 OneBridge」一直放在最上面。
     menu.push(TrayEntry::item("show_main", texts.show_main));
     if let Some(version) = &status.update_ready {
         menu.push(TrayEntry::item(
@@ -3020,9 +3020,9 @@ fn icon_with_problem_dot(icon: &Image<'_>, template: bool) -> Image<'static> {
 pub const TRAY_TOOLTIP_ENABLED: bool = cfg!(not(target_os = "macos"));
 
 /// 托盘默认悬停提示（构建托盘时已设置；无问题时与之相同，启动首轮无需再调 `set_tooltip`）。
-pub const DEFAULT_TRAY_TOOLTIP: &str = "CC Switch";
+pub const DEFAULT_TRAY_TOOLTIP: &str = "OneBridge";
 
-/// 悬停提示：平时 `CC Switch`，出问题时 `CC Switch · 需要处理：<问题区第一条>`。额度不算问题。
+/// 悬停提示：平时 `OneBridge`，出问题时 `OneBridge · 需要处理：<问题区第一条>`。额度不算问题。
 fn tray_tooltip(texts: &TrayTexts, problems: &[TrayProblem]) -> String {
     match problems.first() {
         None => DEFAULT_TRAY_TOOLTIP.to_string(),
@@ -3212,21 +3212,9 @@ pub fn handle_tray_icon_event(tray: &TrayIcon, event: TrayIconEvent) {
             mark_feedback_seen();
         }
     }
-    match &event {
-        // 鼠标悬停/点击到托盘图标时，后台异步刷新用量缓存，
-        // 让用户下一次（或快速打开菜单的那一刻）看到较新的数字。
-        // refresh_all_usage_in_tray 内部有 10 秒防抖。
-        TrayIconEvent::Enter { .. } | TrayIconEvent::Click { .. } => {
-            let app = tray.app_handle().clone();
-            // 悬停时菜单还没打开：问题区该出现 / 消失了就趁这时重建。
-            if matches!(event, TrayIconEvent::Enter { .. }) {
-                refresh_tray_if_problems_changed(&app);
-            }
-            tauri::async_runtime::spawn(async move {
-                refresh_all_usage_in_tray(&app).await;
-            });
-        }
-        _ => log::debug!("unhandled event {event:?}"),
+    // A pointer event must never trigger a third-party quota query.
+    if crate::tray_panel::uses_native_menu() && matches!(event, TrayIconEvent::Enter { .. }) {
+        refresh_tray_if_problems_changed(tray.app_handle());
     }
 }
 
@@ -3712,9 +3700,6 @@ pub fn handle_tray_menu_event(app: &tauri::AppHandle, event_id: &str) {
 
 // ─── 额度刷新 ─────────────────────────────────────────────────────────────────
 
-static LAST_TRAY_USAGE_REFRESH: Mutex<Option<std::time::Instant>> = Mutex::new(None);
-const MIN_TRAY_USAGE_REFRESH_INTERVAL: std::time::Duration = std::time::Duration::from_secs(10);
-
 /// 合并多次快速触发的"usage 标题软更新"：批量刷新期间多个 usage 命令
 /// 同时成功时，只会产生一次就地 `set_text` 批量调用。走软更新而不是
 /// `refresh_tray_menu` 整建，避免用户打开中的菜单被 macOS 系统关闭。
@@ -3734,159 +3719,7 @@ pub fn schedule_tray_refresh(app: &tauri::AppHandle) {
     });
 }
 
-/// 并行刷新每个可见应用"在用的那家"的用量；成功 / 失败结果都通过各
-/// command 的 write-through 逻辑写入 `UsageCache`，单次标题更新由
-/// `schedule_tray_refresh` 做合并。内部 10 秒节流防止鼠标悬停反复进出时
-/// 雪崩请求；互斥锁被毒化时以上次状态为准继续推进，不会永久阻塞。
-///
-/// 刷新面与 `usage_view` 的展示面严格对齐 —— 每次悬停最多发
-/// `TRAY_APPS.len()` 个用量查询；按供应商用量开关查询，Codex 托管账号
-/// 未保存开关时与卡片一致默认启用。Antigravity 绑号的官方卡按 `AGY_TRAY_QUOTA_REUSE`
-/// 问 agy（只有 agy 现在登着的号会真的查，别的号读最后一次查到的）。
-pub(crate) async fn refresh_all_usage_in_tray(app: &tauri::AppHandle) {
-    use crate::commands::CopilotAuthState;
-    use futures::future::join_all;
-
-    {
-        let mut guard = LAST_TRAY_USAGE_REFRESH.lock_recover();
-        let now = std::time::Instant::now();
-        if let Some(last) = *guard {
-            if now.duration_since(last) < MIN_TRAY_USAGE_REFRESH_INTERVAL {
-                return;
-            }
-        }
-        *guard = Some(now);
-    }
-
-    let Some(app_state) = app.try_state::<AppState>() else {
-        return;
-    };
-
-    // 与 `create_tray_menu` 保持一致：用户隐藏的 app 不参与外部 API 查询，
-    // 避免在未使用的 app 上浪费请求、撞 rate limit 或反复触发鉴权失败日志。
-    let settings = crate::settings::get_settings();
-    let official_manual_only = settings.official_quota_manual_only;
-
-    let mut usage_futures = Vec::new();
-
-    for app_type in &shown_tray_apps(&settings) {
-        let app_type_str = app_type.as_str();
-        let log_name = app_type.display_name();
-
-        // 解析在用的那家；未设置 / 出错都静默跳过，与 create_tray_menu 的行为保持一致。
-        let current_id = match crate::mode::current::provider_for(
-            &app_state.db,
-            app_type,
-            crate::mode::current::Purpose::InUse,
-        ) {
-            Ok(Some(id)) => id,
-            Ok(None) => continue,
-            Err(e) => {
-                log::warn!("[Tray] 读取{log_name}当前供应商失败: {e}");
-                continue;
-            }
-        };
-        // 只需当前 provider —— by-id 查询避免把整个 app 的 provider 列表加载
-        // 进内存（每次悬停的热路径）。
-        let current = match app_state.db.get_provider_by_id(&current_id, app_type) {
-            Ok(Some(p)) => p,
-            Ok(None) => continue,
-            Err(e) => {
-                log::warn!("[Tray] 读取{log_name}当前供应商失败: {e}");
-                continue;
-            }
-        };
-
-        if let Some(source) = tray_usage_source(app_type, &current)
-            .filter(|source| auto_refresh_allowed(source, &current, official_manual_only))
-        {
-            let app_clone = app.clone();
-            let state = app.state::<AppState>();
-            let copilot_state = app.state::<CopilotAuthState>();
-            let xai_state = app.state::<crate::commands::XaiOAuthState>();
-            let provider_id = current_id.clone();
-            let app_str = app_type_str.to_string();
-            usage_futures.push(async move {
-                let result = match source {
-                    TrayUsageSource::ManagedCodex(account_id) => {
-                        let codex_state = app.state::<crate::commands::CodexOAuthState>();
-                        crate::commands::get_codex_oauth_quota(
-                            app_clone,
-                            state,
-                            Some(account_id),
-                            codex_state,
-                        )
-                        .await
-                        .map(|_| ())
-                    }
-                    TrayUsageSource::ClaudeAccount(account_id) => {
-                        crate::commands::get_claude_account_quota(app_clone, state, account_id)
-                            .await
-                            .map(|_| ())
-                    }
-                    TrayUsageSource::XaiAccount(account_id) => {
-                        // 托盘不显示套餐，不多问那一次
-                        crate::commands::query_and_cache_xai_account(
-                            &app_clone,
-                            &state,
-                            &xai_state,
-                            Some(account_id),
-                            false,
-                        )
-                        .await
-                        .map(|_| ())
-                    }
-                    TrayUsageSource::AgyAccount(account_id) => {
-                        // 只有 agy 现在登着的号会真的起 agy 查；别的号读切走前最后一次的
-                        let accounts = app.state::<crate::commands::AgyAccountState>();
-                        match crate::commands::agy_quota(
-                            &accounts.0,
-                            Some(&account_id),
-                            AGY_TRAY_QUOTA_REUSE,
-                        )
-                        .await
-                        {
-                            Ok(quota) => {
-                                crate::commands::remember_account_quota(
-                                    &app_clone,
-                                    state.inner(),
-                                    account_id,
-                                    &quota,
-                                );
-                                Ok(())
-                            }
-                            Err(e) => Err(e),
-                        }
-                    }
-                    TrayUsageSource::Subscription => {
-                        crate::commands::get_subscription_quota(app_clone, state, app_str)
-                            .await
-                            .map(|_| ())
-                    }
-                    TrayUsageSource::Script => crate::commands::queryProviderUsage(
-                        app_clone,
-                        state,
-                        copilot_state,
-                        xai_state,
-                        provider_id.clone(),
-                        app_str,
-                    )
-                    .await
-                    .map(|_| ()),
-                };
-                if let Err(e) = result {
-                    log::debug!("[Tray] 刷新{log_name}供应商 {provider_id} 用量失败: {e}");
-                }
-            });
-        }
-    }
-
-    join_all(usage_futures).await;
-}
-
-/// 托盘替 agy 当前登录的号查额度时，这么久内查过就不再起 agy（`/usage` 要启动 agy，七八秒）。
-const AGY_TRAY_QUOTA_REUSE: std::time::Duration = std::time::Duration::from_secs(5 * 60);
-
+#[cfg(test)]
 /// 这一路额度查询打的是不是官方账号的接口。托管 Codex、Claude 账号、客户端订阅都是；
 /// 脚本路径里 GitHub Copilot 卡（查 Copilot 账号用量）和官方订阅模板（xAI OAuth 查
 /// SuperGrok 账号额度）也是，其余脚本是第三方余额 / 套餐查询。
@@ -3909,105 +3742,13 @@ fn queries_official_account(source: &TrayUsageSource, provider: &Provider) -> bo
 
 /// 托盘自己发起的额度查询（悬停、面板弹出）能不能查这一家。「自动查询额度」关着时
 /// 不替官方账号查（托盘照常显示上次的缓存）；第三方余额脚本不是官方账号，照常刷新。
+#[cfg(test)]
 fn auto_refresh_allowed(
     source: &TrayUsageSource,
     provider: &Provider,
     official_manual_only: bool,
 ) -> bool {
     !official_manual_only || !queries_official_account(source, provider)
-}
-
-/// 没存用量配置的 Copilot 反代卡，面板替它补查的间隔（同卡片 `useCopilotQuota` 的轮询间隔）。
-const COPILOT_PANEL_QUERY_MINUTES: u64 = 5;
-
-/// 托盘面板发起过的脚本额度查询：(应用, 供应商 id) → 上次查询时间。
-static PANEL_SCRIPT_QUERIES: LazyLock<Mutex<HashMap<(AppType, String), std::time::Instant>>> =
-    LazyLock::new(|| Mutex::new(HashMap::new()));
-
-/// 托盘面板弹出时：子面板里每一家都写额度，不在用的那几家也要有数据。开了自动查询的脚本
-/// 供应商（余额、套餐），缓存里还没有、或距面板上次替它查已超过它自己的自动查询间隔，就在
-/// 后台补查一次——和主界面供应商卡片是同一个查询，结果写进 `UsageCache` 后面板跟着刷新。
-/// 自动查询间隔为 0（关掉了）的不查；在用的那家由 `refresh_all_usage_in_tray` 负责。
-pub(crate) async fn refresh_panel_provider_usage(app: &tauri::AppHandle) {
-    use crate::commands::CopilotAuthState;
-    use futures::future::join_all;
-
-    let Some(app_state) = app.try_state::<AppState>() else {
-        return;
-    };
-    let settings = crate::settings::get_settings();
-    let official_manual_only = settings.official_quota_manual_only;
-    let mut due = Vec::new();
-    for app_type in &shown_tray_apps(&settings) {
-        let rows = match app_state.db.get_provider_rows(app_type) {
-            Ok(rows) => rows.readable,
-            Err(e) => {
-                log::warn!("[Tray] 读取{}供应商失败: {e}", app_type.display_name());
-                continue;
-            }
-        };
-        for (id, provider) in &rows {
-            if !tray_usage_source(app_type, provider).is_some_and(|source| {
-                source == TrayUsageSource::Script
-                    && auto_refresh_allowed(&source, provider, official_manual_only)
-            }) {
-                continue;
-            }
-            let interval_minutes = provider
-                .meta
-                .as_ref()
-                .and_then(|meta| meta.usage_script.as_ref())
-                .and_then(|script| script.auto_query_interval)
-                // Copilot 反代卡没有用量查询配置（入口已隐藏）：照卡片额度的 5 分钟间隔补查
-                .or_else(|| {
-                    is_copilot_proxy(app_type, provider).then_some(COPILOT_PANEL_QUERY_MINUTES)
-                })
-                .unwrap_or(0);
-            if interval_minutes == 0 {
-                continue;
-            }
-            let interval = std::time::Duration::from_secs(interval_minutes * 60);
-            let cached = app_state
-                .usage_cache
-                .with_script(app_type, id, |_| ())
-                .is_some();
-            let key = (app_type.clone(), id.clone());
-            let mut queried = PANEL_SCRIPT_QUERIES.lock_recover();
-            let is_due = match queried.get(&key) {
-                Some(at) => at.elapsed() >= interval,
-                // 主界面已经查过（缓存里有）：从现在起算间隔
-                None => !cached,
-            };
-            if is_due || !queried.contains_key(&key) {
-                queried.insert(key, std::time::Instant::now());
-            }
-            if is_due {
-                due.push((app_type.clone(), id.clone()));
-            }
-        }
-    }
-
-    let queries = due.into_iter().map(|(app_type, provider_id)| {
-        let app = app.clone();
-        async move {
-            let result = crate::commands::queryProviderUsage(
-                app.clone(),
-                app.state::<AppState>(),
-                app.state::<CopilotAuthState>(),
-                app.state::<crate::commands::XaiOAuthState>(),
-                provider_id.clone(),
-                app_type.as_str().to_string(),
-            )
-            .await;
-            if let Err(e) = result {
-                log::debug!(
-                    "[Tray] 刷新{}供应商 {provider_id} 用量失败: {e}",
-                    app_type.display_name()
-                );
-            }
-        }
-    });
-    join_all(queries).await;
 }
 
 #[cfg(test)]

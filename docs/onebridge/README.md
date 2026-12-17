@@ -13,7 +13,7 @@
 | 入口 | 设计约束与验证方法 |
 | --- | --- |
 | [应用标识](../../src-tauri/tauri.conf.json) · [数据目录](../../src-tauri/src/config.rs) · [深链](../../src-tauri/src/deeplink/) | 为 OneBridge 分配独立的应用标识、深链、数据与同步目录、SQLite、钥匙串命名空间、更新源和签名信任。在已安装原版的机器上并排安装，验证两个版本分别读写自己的数据、接收自己的更新。 |
-| [V3 窗口](../../src/components/OneBridgeWindow.tsx) · [桌面控制](../../src/components/OneBridgeExperience.tsx) | `onebridge.experienceMode` 取 `simple` 或 `professional`。切换只改变同一侧栏中的可见页面。核心工具、账单、设备与安全始终可用，专业版增加线路与自备 Key、MCP 与提示词。 |
+| [V3.5 窗口](../../src/components/OneBridgeWindow.tsx) · [桌面控制](../../src/components/OneBridgeExperience.tsx) | `onebridge.experienceMode` 取 `simple` 或 `professional`。两个模式共享四个主页面。专业版在「模型与价目」增加「线路与自备 Key」。账户、设备与快照在侧栏底部的设置中。 |
 | [Claude 配置](../../src-tauri/src/live/project/claude.rs) · [Codex 配置](../../src-tauri/src/live/project/codex.rs) | 用户会话和刷新令牌进系统钥匙串。每个工具使用独立可撤销设备 Key，Rust 短时注入原生文件。Claude Code 走 Messages，Codex 使用独立 provider、`wire_api = "responses"` 并保留原有官方登录。退出桌面，在新终端用两个 CLI 各做一次工具往返。 |
 | [现有配置写入和备份](../../src-tauri/src/live/engine.rs) · [SQLite 备份与导出](../../src-tauri/src/database/backup.rs) | 接管或恢复前比对文件摘要，外部工具已改写时提示用户选择。原生配置及临时文件在 Unix 用 `0600`，Windows 用当前用户 ACL。应用数据只保留绑定 ID、掩码和模板，使用合成 Key 检查 SQLite/WAL、备份、导出、同步、日志与诊断包。 |
 
@@ -62,15 +62,19 @@ gh pr checks "$sync_branch" --repo Corwin-Code/onebridge-desktop --required --wa
 
 ## 桌面施工原型与新增交互
 
-### V3 原生窗口
+### V3.5 原生窗口
 
 桌面启动、窗口重建和数据库恢复页都不会联网检查应用更新。即使以前开启过自动下载，常驻托盘时也没有更新定时任务。签名构建可在用户主动操作时使用 OneBridge 发布渠道。公开模型目录的同步独立运行。
 
-[主窗口](../../src/components/OneBridgeWindow.tsx) 直接渲染五个工作区。共享预览继续按锁定提交校验，桌面只引用其 Logo 和字体。正式入口没有演示状态切换器。登录、充值和查看配置使用同一层对话框。配置预览和复制提供完整的 OneBridge 配置模板，设备凭据使用占位符，保存操作才由 Rust 写入真实值。
+[主窗口](../../src/components/OneBridgeWindow.tsx) 直接渲染「我的工具」「模型与价目」「扩展与技能」「用量与账单」。共享预览继续按锁定提交校验，桌面只引用其 Logo 和字体。正式入口没有演示状态切换器。登录、充值和查看配置使用同一层对话框。配置预览和复制提供完整的 OneBridge 配置模板，设备凭据使用占位符，保存操作才由 Rust 写入真实值。
+
+[环境诊断和配置差异](../../src-tauri/src/onebridge/managed/diagnostics.rs) 只检查 PATH 和常见 shell 启动文件里的变量名，不执行脚本。差异使用接入前的原文件与接管写入逻辑计算，只返回发生变化的管理字段。旧值一律遮蔽，密钥用占位符表示。复制本机密钥时原生层先核对登录账号的活动绑定、安装标识和文件摘要，再写入系统剪贴板。用户复制后应留意系统剪贴板历史和跨设备共享。
+
+[快捷指令](../../src/components/onebridge/Commands.tsx) 和[菜单栏](../../src/components/onebridge/Widget.tsx) 共用主窗口的模型选择逻辑。未接通时仅改变选择，已接通时更新本机配置。菜单栏只接收展示余额、工具与可选模型、外观和忙碌状态。打开时由主窗口刷新账户，鼠标悬停不会读取第三方额度。系统级快捷键由[原生入口](../../src-tauri/src/onebridge/shell.rs) 管理，注册冲突时保留原绑定，关闭时注销。昵称与头像按本机登录邮箱保存，账户余额保留两位小数，悬停时显示六位。[设置面板](../../src/components/onebridge/Security.tsx) 中的登录启动选项以系统读回为准。
 
 [本机配置与快照](../../src-tauri/src/onebridge/managed/workspace.rs) 在写入前归档。会话和自备凭据保存在系统凭据库。历史文件加密保存在应用数据目录，归档的直连配置只记录原文件与模型，恢复时重新签发设备密钥。官方线路恢复接管前的原生配置。如果用户的原生文件已经指定了第三方服务，先核对该文件。Codex 的 MCP 和模型共用一个 TOML 文件，主动同步只将 MCP 表合入恢复记录。其他并发编辑会触发文件冲突保护。
 
-离线验收使用隔离主目录、示例账户和本机回环服务。检查简洁版首屏三张工具卡、登录和账号切换、批量接通部分失败后的重试、精确余额与小额消费、设备轮换和恢复确认、专业版的三个工具及同步目标。连接检查只使用设备诊断接口。视觉验收在 Tauri 原生窗口进行，测试期间避免操作日常工具配置。
+离线验收使用隔离主目录、示例账户和本机回环服务。检查简洁版首屏三张工具卡、登录和账号切换、批量接通部分失败后的重试、精确余额与小额消费、设备轮换和恢复确认、三种扩展的目标工具和切换主题后的弹窗尺寸。使用本地回环响应验证近七日趋势、邀请链接和六档充值金额布局，无需创建订单。连接检查只使用设备诊断接口。视觉验收在 Tauri 原生窗口进行，测试期间避免操作日常工具配置。
 
 桌面端由 Rust 匿名读取 `GET /api/v1/public/models`。窗口与工具选择器共用内存中的人民币价目和 ETag。启动、手动刷新、每 10 分钟定时刷新和重新激活（距离上次拉取至少 5 分钟）均使用条件请求。`/api/v1/public/models/events` 通知目录版本变化时立即重读。下架时清除无效选择，目录为空时保留咨询入口。
 

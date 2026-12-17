@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { LogIn, QrCode, Receipt, RefreshCw } from "lucide-react";
+import { Gift, Copy, LogIn, QrCode, Receipt, RefreshCw } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { refreshModels } from "@/lib/onebridgeCatalog";
 import {
@@ -18,7 +18,7 @@ function Activity({ d }: { d: Desktop }) {
     <section className="v-card v-box">
       {signed && (
         <div className="v-between">
-          <strong>{t("近期消费明细", "Recent usage")}</strong>
+          <strong>{t("近期调用明细", "Recent usage")}</strong>
           <button className="v-link" onClick={() => void d.web()}>
             {t("全部账单 ↗", "All bills ↗")}
           </button>
@@ -54,15 +54,12 @@ function Activity({ d }: { d: Desktop }) {
                   <b>{u.model}</b> <small>{compact[u.tool]}</small>
                   <p>
                     {u.occurred_at &&
-                      new Date(u.occurred_at).toLocaleString(
-                        t("zh-CN", "en-US"),
-                        {
-                          month: "2-digit",
-                          day: "2-digit",
-                          hour: "2-digit",
-                          minute: "2-digit",
-                        },
-                      )}{" "}
+                      new Date(u.occurred_at).toLocaleString(d.prefs.language, {
+                        month: "2-digit",
+                        day: "2-digit",
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      })}{" "}
                     · {tokens.toLocaleString("en-US")} Tokens
                   </p>
                 </div>
@@ -86,15 +83,12 @@ export function Billing({ d }: { d: Desktop }) {
   const {
     t,
     signed,
-    catalog,
     session: { summary: s },
   } = d;
-  const [filter, setFilter] = useState("");
-  const all = catalog?.items ?? [];
-  const families = [...new Set(all.map((m) => m.family))].filter(Boolean);
-  const active = families.includes(filter) ? filter : "";
   const balance =
-    t("精确余额", "Exact balance") + " " + formatUnits(s?.available_units);
+    t("精确余额", "Exact balance") +
+    " " +
+    formatUnits(s?.available_units, "precision");
   useEffect(() => {
     void d.refresh();
   }, [d.refresh]);
@@ -173,22 +167,141 @@ export function Billing({ d }: { d: Desktop }) {
             </div>
           )}
         </section>
-        <Activity d={d} />
+        <Trend d={d} />
+      </div>
+      <Activity d={d} />
+      <Invite d={d} />
+    </>
+  );
+}
+
+type Day = { day: string; spent_units: string };
+function Trend({ d }: { d: Desktop }) {
+  const { t, signed } = d;
+  const [daily, set] = useState<Day[]>();
+  const [rev, retry] = useState(0);
+  useEffect(() => {
+    let live = true;
+    set(undefined);
+    if (signed)
+      void call<{ daily: Day[] }>("activity")
+        .then((r) => {
+          if (live) set(r.daily ?? []);
+        })
+        .catch(() => {
+          if (live) set([]);
+        });
+    return () => {
+      live = false;
+    };
+  }, [d.local?.email, d.session.summary, signed, rev]);
+  const peak = Math.max(
+    1,
+    ...(daily ?? []).map((row) => Number(row.spent_units)),
+  );
+  return (
+    <section className="v-card v-box">
+      <strong>{t("近 7 日消费趋势", "Last 7 days")}</strong>
+      {!signed ? (
+        <p className="v-empty">
+          {t("登录后查看趋势", "Sign in to see your trend")}
+        </p>
+      ) : daily?.length ? (
+        <div className="ob-chart">
+          {daily.map(({ day, spent_units: raw }) => (
+            <div
+              key={day}
+              data-tip={formatUnits(raw, "precision")}
+              title={day + " · " + formatUnits(raw, "precision")}
+              tabIndex={0}
+            >
+              <div>
+                <i style={{ height: (Number(raw) / peak) * 100 + "%" }} />
+              </div>
+              <small>{day.slice(5).replace("-", "/")}</small>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div className="v-empty">
+          {daily ? (
+            <button className="v-link" onClick={() => retry((v) => v + 1)}>
+              {t("重试", "Retry")}
+            </button>
+          ) : (
+            "—"
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function Invite({ d }: { d: Desktop }) {
+  const { t } = d;
+  const [url, setUrl] = useState("");
+  const [rev, retry] = useState(0);
+  const [failed, fail] = useState(false);
+  useEffect(() => {
+    let live = true;
+    fail(false);
+    setUrl("");
+    if (d.signed)
+      void call<{ aff_code: string }>("invitation")
+        .then(({ aff_code }) => {
+          if (!live) return;
+          if (!aff_code) fail(true);
+          else
+            setUrl(
+              "https://onebridge.site/?ref=" + encodeURIComponent(aff_code),
+            );
+        })
+        .catch(() => {
+          if (live) fail(true);
+        });
+    return () => {
+      live = false;
+    };
+  }, [d.local?.email, d.signed, rev]);
+  return (
+    <section className="v-card v-between ob-invite">
+      <strong>
+        <Gift size={17} />
+        {t("邀请好友享 10% 算力返佣", "Invite friends and earn 10% in credits")}
+      </strong>
+      <button
+        className="v-btn"
+        disabled={d.signed && !failed && !url}
+        onClick={() => {
+          if (d.requireLogin()) {
+            if (failed) retry((v) => v + 1);
+            else void d.copy(url);
+          }
+        }}
+      >
+        <Copy />
+        {failed ? t("重试", "Retry") : t("复制邀请链接", "Copy invite link")}
+      </button>
+    </section>
+  );
+}
+
+export function Prices({ d }: { d: Desktop }) {
+  const { t, catalog } = d;
+  const [filter, setFilter] = useState("");
+  const all = catalog?.items ?? [];
+  const families = [...new Set(all.map((m) => m.family))].filter(Boolean);
+  const active = families.includes(filter) ? filter : "";
+  return (
+    <>
+      <div className="v-between">
+        <h1>{t("模型与价目", "Models & prices")}</h1>
       </div>
       <section className="v-card">
         <div className="v-between v-card-heading">
           <div>
             <h2>{t("官方实时价目表", "Live model prices")}</h2>
-            <p>
-              {t("单位：元 / 百万 Token", "CNY per million tokens")}
-              {catalog && (
-                <>
-                  {" "}
-                  · {t("当前目录版本", "Catalog")}{" "}
-                  <strong>v{catalog.catalog_version}</strong>
-                </>
-              )}
-            </p>
+            <p>{t("单位：元 / 百万 Token", "CNY per million tokens")}</p>
           </div>
           <div className="v-row">
             <div

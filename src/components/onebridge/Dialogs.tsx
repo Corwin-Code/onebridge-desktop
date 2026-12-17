@@ -1,6 +1,6 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import { useEffect, useState } from "react";
-import { Copy, FolderOpen, LogOut, UserRound, X } from "lucide-react";
+import { Copy, FolderOpen, X } from "lucide-react";
 import { OneBridgeLogin } from "../OneBridgeLogin";
 import {
   call,
@@ -9,12 +9,90 @@ import {
   type Desktop,
   type Tool,
 } from "../OneBridgeExperience";
+import { Settings, restoreSnapshot } from "./Security";
+import { Doctor, Palette, widgetData } from "./Commands";
+import { Widget } from "./Widget";
 import { Recharge } from "./Billing";
 import { ExtensionForm, ProviderForm } from "./Professional";
 
+type Change = { name: string; old: string | null; new: string | null };
+function Diff({ d, tool, model }: { d: Desktop; tool: Tool; model?: string }) {
+  const [rows, show] = useState<Change[]>();
+  const [error, fail] = useState("");
+  const { t } = d;
+  const snapshot = d.workspace.snapshots?.find((s) => s.tool === tool);
+  useEffect(() => {
+    let active = true;
+    show(undefined);
+    fail("");
+    if (model)
+      void call<{ changes: Change[] }>("diff", { tool, model })
+        .then((v) => {
+          if (active) show(v.changes);
+        })
+        .catch((e) => {
+          if (active) fail(friendlyError(e));
+        });
+    return () => {
+      active = false;
+    };
+  }, [tool, model]);
+  return (
+    <>
+      <p>
+        {t(
+          "接入前 → 接入后 · 仅列出有变化的字段，原值和密钥已隐藏。",
+          "Before → After · Changed fields only. Original values and keys are hidden.",
+        )}
+      </p>
+      {rows?.length ? (
+        <pre className="v-config ob-diff" tabIndex={0}>
+          {rows.map((row) => (
+            <span key={row.name}>
+              {row.old != null && (
+                <del>
+                  − {row.name} = {row.old}
+                </del>
+              )}
+              {row.new != null && (
+                <ins>
+                  + {row.name} = {row.new}
+                </ins>
+              )}
+            </span>
+          ))}
+        </pre>
+      ) : (
+        <p className="v-empty">
+          {error ||
+            (!model
+              ? t("精选模型接入中", "Models coming soon")
+              : rows
+                ? t("没有变更", "No changes")
+                : t("正在生成配置…", "Generating…"))}
+        </p>
+      )}
+      <div className="v-between">
+        <p>
+          {snapshot
+            ? new Date(snapshot.created).toLocaleString(d.prefs.language)
+            : t("暂无快照", "No snapshots yet")}
+        </p>
+        <button
+          className="v-btn"
+          disabled={!snapshot || d.busy}
+          onClick={() => snapshot && restoreSnapshot(d, snapshot)}
+        >
+          {t("回滚最近快照", "Restore latest snapshot")}
+        </button>
+      </div>
+    </>
+  );
+}
 function Preview({ d, tool }: { d: Desktop; tool: Tool }) {
   const { t } = d;
   const model = d.selected(tool)?.model_id;
+  const [diff, switchView] = useState(false);
   const [text, setText] = useState("");
   const [error, fail] = useState("");
   useEffect(() => {
@@ -53,59 +131,73 @@ function Preview({ d, tool }: { d: Desktop; tool: Tool }) {
   }
   return (
     <div className="v-form">
-      {text ? (
-        <pre className="v-config" tabIndex={0}>
-          {text}
-        </pre>
-      ) : (
-        <p>
-          {error ||
-            (!model
-              ? t("精选模型接入中", "Models coming soon")
-              : t("正在生成配置…", "Generating…"))}
-        </p>
-      )}
-      <p>
-        {t(
-          "此处展示 OneBridge 写入的完整配置模板。密钥已隐藏，写入时自动填充。",
-          "Full OneBridge template. Keys are hidden and filled in automatically when applied.",
-        )}
-      </p>
-      <div className="v-between">
-        <div className="v-row">
-          <button
-            className="v-btn"
-            disabled={!text || d.busy}
-            onClick={() => void d.copy(text)}
-          >
-            <Copy />
-            {t("一键复制配置", "Copy config")}
-          </button>
-          <button
-            className="v-btn"
-            disabled={d.busy}
-            onClick={() =>
-              void d.run(async () => {
-                await call("reveal", { tool });
-              })
-            }
-          >
-            <FolderOpen />
-            {/Mac/i.test(navigator.platform)
-              ? t("在 Finder 中显示", "Show in Finder")
-              : t("显示文件位置", "Show in folder")}
-          </button>
-        </div>
-        <button
-          className="v-btn teal"
-          disabled={!text || d.busy}
-          onClick={write}
-        >
-          {d.managed(tool)
-            ? t("覆盖配置", "Overwrite")
-            : t("立即写入", "Apply now")}
+      <div className="ob-tabs">
+        <button aria-pressed={!diff} onClick={() => switchView(false)}>
+          {t("配置预览", "Configuration")}
+        </button>
+        <button aria-pressed={diff} onClick={() => switchView(true)}>
+          {t("变更 Diff", "Changes")}
         </button>
       </div>
+      {diff ? (
+        <Diff d={d} tool={tool} model={model} />
+      ) : (
+        <>
+          {text ? (
+            <pre className="v-config" tabIndex={0}>
+              {text}
+            </pre>
+          ) : (
+            <p>
+              {error ||
+                (!model
+                  ? t("精选模型接入中", "Models coming soon")
+                  : t("正在生成配置…", "Generating…"))}
+            </p>
+          )}
+          <p>
+            {t(
+              "此处展示 OneBridge 写入的完整配置模板。密钥已隐藏，写入时自动填充。",
+              "Full OneBridge template. Keys are hidden and filled in automatically when applied.",
+            )}
+          </p>
+          <div className="v-between">
+            <div className="v-row">
+              <button
+                className="v-btn"
+                disabled={!text || d.busy}
+                onClick={() => void d.copy(text)}
+              >
+                <Copy />
+                {t("一键复制配置", "Copy config")}
+              </button>
+              <button
+                className="v-btn"
+                disabled={d.busy}
+                onClick={() =>
+                  void d.run(async () => {
+                    await call("reveal", { tool });
+                  })
+                }
+              >
+                <FolderOpen />
+                {/Mac/i.test(navigator.platform)
+                  ? t("在 Finder 中显示", "Show in Finder")
+                  : t("显示文件位置", "Show in folder")}
+              </button>
+            </div>
+            <button
+              className="v-btn teal"
+              disabled={!text || d.busy}
+              onClick={write}
+            >
+              {d.managed(tool)
+                ? t("覆盖配置", "Overwrite")
+                : t("立即写入", "Apply now")}
+            </button>
+          </div>
+        </>
+      )}
     </div>
   );
 }
@@ -115,7 +207,7 @@ export function Dialogs({ d }: { d: Desktop }) {
   if (!m) return null;
   const close = () => {
     if (!d.busy) {
-      d.open(null);
+      d.open(m.kind === "widget" ? { kind: "settings", tab: "desktop" } : null);
       d.notify("");
     }
   };
@@ -124,7 +216,10 @@ export function Dialogs({ d }: { d: Desktop }) {
       ? t("切换 OneBridge 账号", "Switch OneBridge account")
       : t("登录 OneBridge", "Sign in to OneBridge"),
     config: m.kind === "config" ? d.path(m.tool) : "",
-    account: t("我的账户", "My account"),
+    settings: t("设置", "Settings"),
+    widget: t("菜单栏预览", "Menu bar preview"),
+    palette: t("快捷指令", "Commands"),
+    doctor: t("环境诊断 Doctor", "Environment Doctor"),
     help: t("使用帮助", "Help"),
     recharge: t("人民币扫码充值", "Top up in CNY"),
     confirm: m.kind === "confirm" ? m.title : "",
@@ -149,7 +244,7 @@ export function Dialogs({ d }: { d: Desktop }) {
           className={"ob-v3 v-dialog " + m.kind}
           aria-describedby={undefined}
           onOpenAutoFocus={(e) => {
-            if (m.kind === "login") {
+            if (m.kind === "login" || m.kind === "palette") {
               const input = (e.target as HTMLElement).querySelector("input");
               if (input) {
                 e.preventDefault();
@@ -188,6 +283,10 @@ export function Dialogs({ d }: { d: Desktop }) {
               onLogin={() => void d.login()}
             />
           )}
+          {m.kind === "doctor" && <Doctor d={d} />}
+          {m.kind === "palette" && <Palette d={d} />}
+          {m.kind === "settings" && <Settings d={d} initial={m.tab} />}
+          {m.kind === "widget" && <Widget data={widgetData(d)} />}
           {m.kind === "config" && <Preview d={d} tool={m.tool} />}
           {m.kind === "recharge" && <Recharge d={d} />}
           {m.kind === "provider" && <ProviderForm d={d} tool={m.tool} />}
@@ -206,8 +305,8 @@ export function Dialogs({ d }: { d: Desktop }) {
               <b>{t("如何恢复？", "Restoring settings")}</b>
               <p>
                 {t(
-                  "断开接管可恢复接通前的配置，也可以在「设备与安全」中选择快照。测试连通不会调用模型。",
-                  "Disconnect to restore the previous file or choose a snapshot in Devices. Connection checks do not call a model.",
+                  "断开接管可恢复接通前的配置，也可以在「设置」中选择配置快照。测速不会调用模型。",
+                  "Disconnect to restore the previous file or choose a snapshot in Settings. Connection checks do not call a model.",
                 )}
               </p>
               <button
@@ -217,35 +316,6 @@ export function Dialogs({ d }: { d: Desktop }) {
                 }
               >
                 {t("在线咨询", "Contact support")}
-              </button>
-            </div>
-          )}
-          {m.kind === "account" && (
-            <div className="v-form">
-              <strong>
-                {d.local?.email ||
-                  t("已登录 OneBridge", "Signed in to OneBridge")}
-              </strong>
-              <p>
-                {t(
-                  "切换或退出账号不会自动断开已接通的工具。",
-                  "Switching or signing out does not disconnect existing tools.",
-                )}
-              </p>
-              <button
-                className="v-btn"
-                onClick={() => d.open({ kind: "login" })}
-              >
-                <UserRound />
-                {t("切换账号", "Switch account")}
-              </button>
-              <button
-                disabled={d.busy}
-                className="v-btn"
-                onClick={() => void d.run(d.logout)}
-              >
-                <LogOut />
-                {t("退出登录", "Sign out")}
               </button>
             </div>
           )}

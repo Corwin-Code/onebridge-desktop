@@ -1,5 +1,6 @@
 pub(crate) mod control;
 mod managed;
+pub(crate) mod shell;
 mod vault;
 
 use crate::error::AppError;

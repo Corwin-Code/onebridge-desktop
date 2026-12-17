@@ -1,5 +1,10 @@
 import { useEffect, useState } from "react";
 import { Blocks, Check, Copy, Plus } from "lucide-react";
+import {
+  skillsApi,
+  type InstalledSkill,
+  type UnmanagedSkill,
+} from "@/lib/api/skills";
 import { mcpApi } from "@/lib/api/mcp";
 import { promptsApi, type Prompt } from "@/lib/api/prompts";
 import type { McpServer } from "@/types";
@@ -104,7 +109,7 @@ export function Providers({ d }: { d: Desktop }) {
           </p>
         </div>
         <button
-          className="v-btn dark"
+          className="v-btn ob-solid"
           onClick={() => d.open({ kind: "provider", tool })}
         >
           <Plus />
@@ -244,7 +249,6 @@ export function ProviderForm({ d, tool }: { d: Desktop; tool: Tool }) {
   );
 }
 
-const mcpNames = { ...compact, claude_code: "Claude" };
 function targets(server: McpServer) {
   return tools.filter((tool) => server.apps[appId[tool]]);
 }
@@ -379,7 +383,11 @@ export function ExtensionForm({ d, mcp }: { d: Desktop; mcp: boolean }) {
 type Template = Prompt & { tool: Tool };
 export function Extensions({ d }: { d: Desktop }) {
   const { t } = d;
-  const [mcp, select] = useState(true);
+  const [tab, select] = useState("skills");
+  const mcp = tab === "mcp";
+  const [skills, setSkills] = useState<InstalledSkill[]>([]);
+  const [found, discover] = useState<UnmanagedSkill[]>();
+
   const [servers, setServers] = useState<McpServer[]>([]);
   const [prompts, setPrompts] = useState<Template[]>([]);
   const [failed, fail] = useState(false);
@@ -388,26 +396,31 @@ export function Extensions({ d }: { d: Desktop }) {
     if (d.modal) return;
     let current = true;
     fail(false);
-    const read = mcp
-      ? mcpApi.getAllServers().then((rows) => {
-          if (current) setServers(Object.values(rows));
-        })
-      : Promise.all(
-          tools.map(async (tool) =>
-            Object.values(await promptsApi.getPrompts(appId[tool])).map(
-              (p) => ({ ...p, tool }),
-            ),
-          ),
-        ).then((groups) => {
-          if (current) setPrompts(groups.flat());
-        });
+    const read =
+      tab === "skills"
+        ? skillsApi.getInstalled().then((rows) => {
+            if (current) setSkills(rows);
+          })
+        : mcp
+          ? mcpApi.getAllServers().then((rows) => {
+              if (current) setServers(Object.values(rows));
+            })
+          : Promise.all(
+              tools.map(async (tool) =>
+                Object.values(await promptsApi.getPrompts(appId[tool])).map(
+                  (p) => ({ ...p, tool }),
+                ),
+              ),
+            ).then((groups) => {
+              if (current) setPrompts(groups.flat());
+            });
     void read.catch(() => {
       if (current) fail(true);
     });
     return () => {
       current = false;
     };
-  }, [d.modal, mcp, rev]);
+  }, [d.modal, mcp, rev, tab]);
   function sync(s: McpServer, next: Tool[]) {
     void d.run(
       async () => {
@@ -433,46 +446,222 @@ export function Extensions({ d }: { d: Desktop }) {
       t("同步设置已更新", "Sync updated"),
     );
   }
+  const reload = () => bump((n) => n + 1);
+  const entries = prompts.filter(
+    (p, i) =>
+      prompts.findIndex((q) => p.content === q.content && p.name === q.name) ===
+      i,
+  );
+  function checks(enabled: Tool[], toggle: (tool: Tool) => void) {
+    return tools.map((tool) => (
+      <button
+        key={tool}
+        role="checkbox"
+        className="v-check"
+        disabled={d.busy}
+        aria-checked={enabled.includes(tool)}
+        onClick={() => toggle(tool)}
+      >
+        <span>{enabled.includes(tool) && <Check size={12} />}</span>
+        {compact[tool]}
+      </button>
+    ));
+  }
+  function promptSync(p: Template, tool: Tool, existing?: Template) {
+    const enabled = existing?.enabled;
+    d.confirm(
+      enabled ? t("取消同步", "Disable sync") : t("启用同步", "Enable sync"),
+      compact[tool] +
+        " · " +
+        p.name +
+        "\n" +
+        t(
+          "这将更新该工具的本机提示词文件。",
+          "This updates the local prompt file.",
+        ),
+      t("确认", "Confirm"),
+      async () => {
+        const app = appId[tool];
+        const id = existing?.id ?? crypto.randomUUID();
+        if (existing) {
+          const current = (await promptsApi.getPrompts(app))[id];
+          if (
+            !current ||
+            current.name !== p.name ||
+            current.content !== p.content ||
+            current.enabled !== enabled
+          )
+            throw Error("配置已发生变化");
+          if (enabled) {
+            await promptsApi.upsertPrompt(app, id, {
+              ...current,
+              enabled: false,
+            });
+            return;
+          }
+        } else {
+          const now = Date.now();
+          await promptsApi.upsertPrompt(app, id, {
+            id,
+            name: p.name,
+            content: p.content,
+            enabled: false,
+            createdAt: now,
+            updatedAt: now,
+          });
+        }
+        await promptsApi.enablePrompt(app, id);
+      },
+    );
+  }
+  function importLocal(skill: UnmanagedSkill) {
+    const has = (id: string) => skill.foundIn.includes(id);
+    void d.run(
+      async () => {
+        await skillsApi.importFromApps([
+          {
+            directory: skill.directory,
+            apps: {
+              claude: has("claude"),
+              codex: has("codex"),
+              workbuddy: has("workbuddy"),
+              gemini: false,
+              openclaw: false,
+              opencode: false,
+              hermes: false,
+              pi: false,
+            },
+          },
+        ]);
+        discover((list) =>
+          list?.filter((s) => s.directory !== skill.directory),
+        );
+        reload();
+      },
+      t("已导入", "Imported"),
+    );
+  }
   return (
     <>
-      <div className="v-card v-between v-box">
+      <div className="v-between ob-extensions">
         <div>
-          <h1>{t("MCP 服务与提示词模板", "MCP servers & prompts")}</h1>
+          <h1>{t("扩展与技能", "Extensions")}</h1>
           <p>
             {t(
-              "统一管理本机 MCP 扩展与高频提示词，按需同步到 Claude Code、Codex 与 WorkBuddy。",
-              "Manage local MCP servers and prompts for Claude Code, Codex and WorkBuddy.",
+              "按需勾选，将本机配置同步到所选工具。",
+              "Choose which tools receive each local configuration.",
             )}
           </p>
         </div>
-        <div className="v-row">
-          <div role="tablist" className="v-segments">
-            <button role="tab" aria-selected={mcp} onClick={() => select(true)}>
-              {t("MCP 服务", "MCP servers")}
-            </button>
-            <button
-              role="tab"
-              aria-selected={!mcp}
-              onClick={() => select(false)}
-            >
-              {t("提示词模板", "Prompts")}
-            </button>
-          </div>
+        {tab === "skills" ? (
           <button
-            className="v-btn dark"
+            className="v-btn ob-solid"
+            disabled={d.busy}
+            onClick={() =>
+              void d.run(async () => discover(await skillsApi.scanUnmanaged()))
+            }
+          >
+            <Plus />
+            {t("导入本机技能", "Import local skills")}
+          </button>
+        ) : (
+          <button
+            className="v-btn ob-solid"
             onClick={() => d.open({ kind: mcp ? "mcp" : "prompt" })}
           >
             <Plus />
             {mcp ? t("新增 MCP", "Add MCP") : t("新增模板", "Add template")}
           </button>
-        </div>
+        )}
       </div>
+      <div role="tablist" className="ob-tabs">
+        {[
+          ["skills", "Skills"],
+          ["mcp", t("MCP 服务", "MCP servers")],
+          ["prompts", t("提示词", "Prompts")],
+        ].map(([id, name]) => (
+          <button
+            key={id}
+            role="tab"
+            aria-selected={tab === id}
+            onClick={() => select(id)}
+          >
+            {name}
+          </button>
+        ))}
+      </div>
+      {tab === "skills" && found && (
+        <div className="v-card v-box">
+          <div className="v-between">
+            <strong>
+              {found.length
+                ? t("选择要导入的技能", "Choose local skills")
+                : t("没有可导入的技能", "No skills to import")}
+            </strong>
+            <button className="v-link" onClick={() => discover(undefined)}>
+              {t("关闭", "Close")}
+            </button>
+          </div>
+          {found.map((s) => (
+            <div className="ob-line" key={s.directory}>
+              <b>{s.name}</b>
+              <button
+                className="v-link"
+                disabled={d.busy}
+                onClick={() => importLocal(s)}
+              >
+                {t("导入", "Import")}
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
       {failed ? (
         <div className="v-card v-empty">
           {t("无法加载本机配置", "Unable to read local settings")}
           <button className="v-link" onClick={() => bump((n) => n + 1)}>
             {t("重试", "Retry")}
           </button>
+        </div>
+      ) : tab === "skills" ? (
+        <div className="v-stack">
+          {skills.map((s) => (
+            <section className="v-card v-between v-extension" key={s.id}>
+              <div>
+                <h3>{s.name}</h3>
+                <p>{s.description || s.directory}</p>
+              </div>
+              <div className="v-row">
+                {checks(
+                  tools.filter((k) => s.apps[appId[k]]),
+                  (tool) =>
+                    void d.run(
+                      async () => {
+                        try {
+                          await skillsApi.toggleApp(
+                            s.id,
+                            appId[tool],
+                            !s.apps[appId[tool]],
+                          );
+                        } finally {
+                          reload();
+                        }
+                      },
+                      t("同步设置已更新", "Sync updated"),
+                    ),
+                )}
+              </div>
+            </section>
+          ))}
+          {!skills.length && (
+            <div className="v-card v-empty">
+              <Blocks size={23} />
+              {t(
+                "暂无技能，可从本机导入。",
+                "Import a local skill to get started.",
+              )}
+            </div>
+          )}
         </div>
       ) : !(mcp ? servers : prompts).length ? (
         <div className="v-card v-empty">
@@ -503,26 +692,14 @@ export function Extensions({ d }: { d: Desktop }) {
                   </p>
                 </div>
                 <div className="v-row">
-                  {tools.map((k) => (
-                    <button
-                      key={k}
-                      role="checkbox"
-                      className="v-check"
-                      disabled={d.busy}
-                      aria-checked={enabled.includes(k)}
-                      onClick={() =>
-                        sync(
-                          s,
-                          enabled.includes(k)
-                            ? enabled.filter((v) => v !== k)
-                            : [...enabled, k],
-                        )
-                      }
-                    >
-                      <span>{enabled.includes(k) && <Check size={12} />}</span>
-                      {mcpNames[k]}
-                    </button>
-                  ))}
+                  {checks(enabled, (k) =>
+                    sync(
+                      s,
+                      enabled.includes(k)
+                        ? enabled.filter((v) => v !== k)
+                        : [...enabled, k],
+                    ),
+                  )}
                   <button
                     className={"v-btn " + (enabled.length ? "muted" : "teal")}
                     disabled={d.busy}
@@ -540,66 +717,36 @@ export function Extensions({ d }: { d: Desktop }) {
           })}
         </div>
       ) : (
-        <div className="v-grid">
-          {prompts.map(({ tool, ...p }) => (
-            <section className="v-card v-template" key={tool + p.id}>
-              <div>
+        <div className="v-stack">
+          {entries.map((p) => {
+            const matches = prompts.filter(
+              (q) => p.name === q.name && p.content === q.content,
+            );
+            const match = (k: Tool) =>
+              matches.find((q) => q.tool === k && q.enabled) ??
+              matches.find((q) => q.tool === k);
+            return (
+              <section className="v-card v-template" key={p.tool + p.id}>
                 <div className="v-between">
                   <h3>{p.name}</h3>
-                  <span className={"v-pill " + (p.enabled ? "positive" : "")}>
-                    {p.enabled
-                      ? t("已同步", "Synced")
-                      : t("未启用", "Inactive")}
-                  </span>
+                  <button
+                    className="v-link"
+                    onClick={() => void d.copy(p.content)}
+                  >
+                    <Copy size={14} />
+                    {t("复制内容", "Copy")}
+                  </button>
                 </div>
-                <p>
-                  {t("适用", "Tool")} · {compact[tool]}
-                </p>
-              </div>
-              <div className="v-snippet">{p.content}</div>
-              <div className="v-between">
-                <button
-                  className="v-link"
-                  onClick={() => void d.copy(p.content)}
-                >
-                  <Copy size={14} />
-                  {t("复制内容", "Copy")}
-                </button>
-                <button
-                  className={"v-btn " + (p.enabled ? "muted" : "teal")}
-                  disabled={d.busy}
-                  onClick={() =>
-                    d.confirm(
-                      p.enabled
-                        ? t("取消同步", "Disable sync")
-                        : t("启用同步", "Enable sync"),
-                      compact[tool] +
-                        " · " +
-                        p.name +
-                        "\n" +
-                        t(
-                          "这将更新该工具的本机提示词文件。",
-                          "This updates the local prompt file.",
-                        ),
-                      t("确认", "Confirm"),
-                      async () => {
-                        if (p.enabled)
-                          await promptsApi.upsertPrompt(appId[tool], p.id, {
-                            ...p,
-                            enabled: false,
-                          });
-                        else await promptsApi.enablePrompt(appId[tool], p.id);
-                      },
-                    )
-                  }
-                >
-                  {p.enabled
-                    ? t("取消同步", "Disable sync")
-                    : t("启用同步", "Enable sync")}
-                </button>
-              </div>
-            </section>
-          ))}
+                <div className="v-snippet">{p.content}</div>
+                <div className="v-row">
+                  {checks(
+                    tools.filter((k) => match(k)?.enabled),
+                    (k) => promptSync(p, k, match(k)),
+                  )}
+                </div>
+              </section>
+            );
+          })}
         </div>
       )}
     </>
