@@ -22,6 +22,17 @@ pub(crate) enum Action {
     Local,
     Workspace,
     Environment,
+    Doctor,
+    Activity,
+    Invitation,
+    CopyKey {
+        tool: Tool,
+        expected: String,
+    },
+    Diff {
+        tool: Tool,
+        model: String,
+    },
     SyncCodexMcp {
         server_id: String,
         enabled: bool,
@@ -366,12 +377,19 @@ fn bind_op(
 #[tauri::command]
 pub(crate) async fn onebridge_action(
     app: tauri::AppHandle,
+    window: tauri::Window,
     request: Action,
 ) -> Result<Value, String> {
+    if window.label() != "main" {
+        return Err("请在主窗口操作".into());
+    }
     // Public reads and the notification stream must never block login or
     // native configuration work. Neither request uses the credential vault.
     let _guard = match &request {
-        Action::Catalog { .. } | Action::WatchCatalog { .. } | Action::Environment => None,
+        Action::Catalog { .. }
+        | Action::WatchCatalog { .. }
+        | Action::Environment
+        | Action::Doctor => None,
         _ => Some(SERIAL.lock().await),
     };
     match request {
@@ -426,9 +444,49 @@ pub(crate) async fn onebridge_action(
             Ok(Value::Null)
         }
         Action::Workspace => workspace::details(),
+        Action::Doctor => tauri::async_runtime::spawn_blocking(managed::diagnostics::doctor)
+            .await
+            .map_err(|_| "无法读取环境".into()),
+        Action::Diff { tool, model } => managed::diagnostics::changes(tool, &origin()?, &model),
+        Action::Activity => {
+            Api::new()?
+                .call(Method::GET, "/api/v1/client/billing/activity", None, None)
+                .await
+        }
+        Action::Invitation => {
+            Api::new()?
+                .call(Method::GET, "/api/v1/client/referrals/invite", None, None)
+                .await
+        }
+        Action::CopyKey { tool, expected } => {
+            // Require both a current session binding and an unchanged local file.
+            // No secret crosses the webview boundary.
+            let devices = Api::new()?
+                .call(Method::GET, "/api/v1/client/devices", None, None)
+                .await?;
+            let journal =
+                managed::read(&managed::root(), tool, &managed::password()?)?.ok_or("尚未接通")?;
+            let installation = managed::installation()?;
+            if expected != journal.binding
+                || !devices["items"].as_array().is_some_and(|items| {
+                    items.iter().any(|b| {
+                        b["binding_id"] == expected
+                            && b["status"] == "active"
+                            && b["tool"] == tool.name()
+                            && b["installation_id"] == installation
+                    })
+                })
+            {
+                return Err("当前账号未绑定此工具".into());
+            }
+            crate::commands::copy_text_to_clipboard(managed::actual_key(&journal, tool)?)
+                .await
+                .map_err(|_| "无法复制密钥")?;
+            Ok(Value::Null)
+        }
         Action::Environment => tauri::async_runtime::spawn_blocking(workspace::environment)
             .await
-            .map_err(|_| "无法读取本机工具版本".into()),
+            .map_err(|_| "无法读取工具路径".into()),
         Action::Preview { tool, model } => workspace::preview(tool, &origin()?, &model),
         Action::Reveal { tool } => workspace::reveal(tool),
         Action::AddProvider {

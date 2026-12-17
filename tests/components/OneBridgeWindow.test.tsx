@@ -1,4 +1,5 @@
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -14,10 +15,23 @@ const mock = vi.hoisted(() => ({
   toggle: vi.fn(),
   catalog: vi.fn(),
   prompts: vi.fn(),
+  skills: vi.fn(),
+  apply: vi.fn(),
+  enable: vi.fn(),
+  upsert: vi.fn(),
+  listeners: new Map<string, (e: { payload: unknown }) => void>(),
 }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: mock.invoke }));
 vi.mock("@tauri-apps/api/app", () => ({ getVersion: async () => "1.2.3" }));
-vi.mock("@tauri-apps/api/event", () => ({ listen: async () => () => {} }));
+vi.mock("@tauri-apps/api/event", () => ({
+  listen: async (key: string, fn: (e: { payload: unknown }) => void) => {
+    mock.listeners.set(key, fn);
+    return () => mock.listeners.delete(key);
+  },
+}));
+vi.mock("@/lib/api/skills", () => ({
+  skillsApi: { getInstalled: mock.skills, toggleApp: mock.apply },
+}));
 vi.mock("@/lib/windowActivity", () => ({
   subscribeWindowFocus: () => () => {},
 }));
@@ -35,7 +49,11 @@ vi.mock("@/lib/api/mcp", () => ({
   },
 }));
 vi.mock("@/lib/api/prompts", () => ({
-  promptsApi: { getPrompts: mock.prompts },
+  promptsApi: {
+    getPrompts: mock.prompts,
+    enablePrompt: mock.enable,
+    upsertPrompt: mock.upsert,
+  },
 }));
 vi.mock("@/lib/onebridgeCatalog", () => ({
   usePublicCatalog: mock.catalog,
@@ -45,8 +63,8 @@ const button = (name: string | RegExp) => screen.getByRole("button", { name });
 const click = (name: string | RegExp) => fireEvent.click(button(name));
 const actions = (action: string) =>
   mock.invoke.mock.calls
-    .map(([, p]) => p.request)
-    .filter((r) => r.action === action);
+    .map(([, p]) => p?.request)
+    .filter((r) => r?.action === action);
 const item = {
   input_price_cny: "3.8",
   output_price_cny: "19",
@@ -85,95 +103,125 @@ beforeEach(async () => {
   await syncLanguageFromSettings("zh");
   signed = true;
   mock.catalog.mockReturnValue(catalog);
+  mock.skills.mockResolvedValue([
+    { id: "sample", name: "Review", apps: { codex: true } },
+  ]);
   mock.prompts.mockResolvedValue({});
-  mock.invoke.mockImplementation(async (_, { request: r }) => {
-    switch (r.action) {
-      case "auth_methods":
-        return { email_code: true, password: true, oauth_providers: [] };
-      case "auth_result":
-        return null;
-      case "local":
-        return {
-          signed_in: signed,
-          device_name: "Local",
-          email: "user@example.test",
-          keychain: true,
-          claude_code: { managed: signed },
-        };
-      case "environment":
-        return { claude_code: "1.2.3" };
-      case "profile":
-        return {
-          routes: [],
-          topup_products: [
-            {
-              product_id: "small",
-              amount_cny_fen: "5000",
-              methods: ["wechat_native", "alipay_qr"],
-            },
-          ],
-        };
-      case "workspace":
-        return {
-          installation: "this",
-          claude_code: { binding: "local", model: "a", masked: "••••1234" },
-          snapshots: [
-            {
-              id: "s",
-              tool: "codex_cli",
-              route: "official",
-              created: "2026-10-01T00:00:00Z",
-              reason: "connect",
-            },
-          ],
-        };
-      case "summary":
-        return {
-          available_units: "199400480",
-          held_units: "777777700",
-          today_spent_units: "12500",
-          cache_savings_units: "10000",
-          recent_usage: [
-            {
-              request_id: "r",
-              tool: "claude_code",
-              model: "Used model",
-              state: "settled",
-              charged_units: "80000",
-              input_tokens: 320,
-              output_tokens: 80,
-            },
-          ],
-        };
-      case "bindings":
-        return {
-          items: [
-            {
-              tool: "claude_code",
-              installation_id: "this",
-              binding_id: "local",
-              status: "active",
-            },
-            {
-              tool: "codex_cli",
-              installation_id: "other",
-              binding_id: "remote",
-              label: "Laptop",
-              status: "active",
-            },
-          ],
-        };
-      case "preview":
-        return { text: 'base_url = "https://api.onebridge.site/v1"' };
-      case "restore_snapshot":
-        return {};
-      case "logout":
-        signed = false;
-        return;
-      default:
-        return {};
-    }
-  });
+  mock.invoke.mockImplementation(
+    async (_, { request: r } = { request: undefined }) => {
+      switch (r?.action) {
+        case "auth_methods":
+          return { email_code: true, password: true, oauth_providers: [] };
+        case "auth_result":
+          return null;
+        case "local":
+          return {
+            signed_in: signed,
+            device_name: "Local",
+            email: "user@example.test",
+            keychain: true,
+            claude_code: { managed: signed },
+          };
+        case "environment":
+          return { claude_code: true };
+        case "profile":
+          return {
+            routes: [],
+            topup_products: [
+              {
+                product_id: "small",
+                amount_cny_fen: "5000",
+                methods: ["wechat_native", "alipay_qr"],
+              },
+            ],
+          };
+        case "workspace":
+          return {
+            installation: "this",
+            claude_code: { binding: "local", model: "a", masked: "••••1234" },
+            snapshots: [
+              {
+                id: "s",
+                tool: "codex_cli",
+                route: "official",
+                created: "2026-10-01T00:00:00Z",
+                reason: "connect",
+              },
+            ],
+          };
+        case "summary":
+          return {
+            available_units: "199400480",
+            held_units: "777777700",
+            today_spent_units: "12500",
+            cache_savings_units: "10000",
+            recent_usage: [
+              {
+                request_id: "r",
+                tool: "claude_code",
+                model: "Used model",
+                state: "settled",
+                charged_units: "80000",
+                input_tokens: 320,
+                output_tokens: 80,
+              },
+            ],
+          };
+        case "bindings":
+          return {
+            items: [
+              {
+                tool: "claude_code",
+                installation_id: "this",
+                binding_id: "local",
+                status: "active",
+              },
+              {
+                tool: "codex_cli",
+                installation_id: "other",
+                binding_id: "remote",
+                label: "Laptop",
+                status: "active",
+              },
+            ],
+          };
+        case "doctor":
+          return {
+            issues: [{ source: ".zshrc", name: "OPENAI_BASE_URL" }],
+            path: { claude_code: true },
+          };
+        case "diff":
+          return { changes: [{ name: "model", old: "••••", new: "b" }] };
+        case "activity":
+          return {
+            daily: [1, 2, 3, 4, 5, 6, 7].map((n) => ({
+              day: "2026-12-0" + n,
+              spent_units: "" + n * 1000000,
+            })),
+          };
+        case "invitation":
+          return { aff_code: "invite/local" };
+        case "ping":
+          return {
+            upstream_contacted: false,
+            edge_reachable: true,
+            device_check: { state: "active" },
+          };
+        case "preview_widget":
+        case "autostart":
+          return false;
+        case "preview":
+          return { text: 'base_url = "https://api.onebridge.site/v1"' };
+        case "restore_snapshot":
+          return {};
+        case "logout":
+          signed = false;
+          return;
+        default:
+          return {};
+      }
+    },
+  );
 });
 async function start() {
   render(<OneBridgeWindow />);
@@ -185,9 +233,9 @@ describe("native OneBridge window", () => {
     expect(screen.getAllByRole("article")).toHaveLength(3);
     expect(screen.getAllByRole("combobox")).toHaveLength(3);
     expect(screen.getAllByText("PATH 未检测到命令")).toHaveLength(2);
-    expect(
-      screen.getByText("¥1.99").closest("button")?.getAttribute("data-tip"),
-    ).toContain("¥1.9940048");
+    expect(screen.getByText("¥1.99").getAttribute("data-tip")).toContain(
+      "¥1.994005",
+    );
     expect(document.querySelector("iframe,table")).toBeNull();
     expect(document.body.textContent).not.toMatch(
       /待结算|冻结中|上游|采购|探针|7\.77|原型走查|深色模式/,
@@ -197,6 +245,7 @@ describe("native OneBridge window", () => {
     );
     expect(screen.queryByText("线路与自备 Key")).toBeNull();
     click("专业版");
+    click("模型与价目");
     click("线路与自备 Key");
     expect(screen.getAllByRole("tab")).toHaveLength(3);
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -209,13 +258,14 @@ describe("native OneBridge window", () => {
     );
     click("关闭");
     click("简洁版");
+    click("我的工具");
     expect(screen.getAllByRole("article")).toHaveLength(3);
     expect(actions("switch_route")).toHaveLength(0);
   });
   it("opens the native login dialog, closes by keyboard, and supports switching without logging out", async () => {
     signed = false;
     render(<OneBridgeWindow />);
-    await screen.findByText("本机 v1.2.3");
+    await screen.findByText("本机已安装");
     click("登录");
     expect(await screen.findByRole("dialog")).toBeTruthy();
     await screen.findByRole("textbox");
@@ -229,6 +279,7 @@ describe("native OneBridge window", () => {
   it("keeps the previous account when cancelling a switch", async () => {
     await start();
     click("我的账户");
+    click(/^设置/);
     click("切换账号");
     await screen.findByRole("textbox");
     click("关闭");
@@ -241,11 +292,15 @@ describe("native OneBridge window", () => {
   });
   it("shows recent bills and dynamic filters and only submits orders on explicit action", async () => {
     await start();
-    click("余额与价目");
+    click("用量与账单");
     expect(screen.getAllByText("¥1.99")).toHaveLength(2);
     expect(screen.getAllByText("¥0.0001")).toHaveLength(2);
     expect(screen.getByText("¥0.0008")).toBeTruthy();
     expect(screen.getByText(/400 Tokens/)).toBeTruthy();
+    await screen.findByText("12/07");
+    expect(document.querySelectorAll(".ob-chart>div")).toHaveLength(7);
+    click("模型与价目");
+    expect(document.body.textContent).not.toMatch(/v9|当前目录版本/);
     click("Next (1)");
     expect(within(screen.getByRole("table")).getAllByRole("row")).toHaveLength(
       2,
@@ -253,6 +308,7 @@ describe("native OneBridge window", () => {
     expect(screen.getByText("New C")).toBeTruthy();
     click("刷新价目");
     await waitFor(() => expect(mock.refresh).toHaveBeenCalledTimes(1));
+    click("用量与账单");
     click("扫码充值");
     click("支付宝");
     expect(button("支付宝").getAttribute("aria-pressed")).toBe("true");
@@ -263,18 +319,19 @@ describe("native OneBridge window", () => {
   it("handles an empty catalog with no fallback prices", async () => {
     mock.catalog.mockReturnValue({ ...catalog, items: [] });
     await start();
-    click("余额与价目");
+    click("模型与价目");
     expect(screen.getByText("精选模型接入中")).toBeTruthy();
     expect(screen.queryByRole("table")).toBeNull();
   });
   it("previews configuration before writes and confirms key rotation, revocation and snapshot recovery", async () => {
     await start();
-    fireEvent.click(screen.getAllByText("查看配置")[1]);
+    fireEvent.click(screen.getAllByText("配置与 Diff")[1]);
     await screen.findByText(/https:\/\/api.onebridge.site/);
     click("立即写入");
     click("取消");
     expect(actions("takeover")).toEqual([]);
-    click("设备与安全");
+    click("我的账户");
+    click(/^设置/);
     click("轮换本机密钥");
     expect(actions("takeover")).toEqual([]);
     click("确认轮换");
@@ -289,12 +346,21 @@ describe("native OneBridge window", () => {
       ]),
     );
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    fireEvent.click(screen.getAllByText("撤销")[1]);
+    click("我的账户");
+    click(/^设置/);
+    expect(screen.getAllByText("撤销")).toHaveLength(1);
+    expect(
+      screen.getByText("当前").closest(".ob-line")?.textContent,
+    ).not.toContain("撤销");
+    click("撤销");
     click("确认撤销");
     await waitFor(() =>
       expect(actions("revoke")).toEqual([{ action: "revoke", id: "remote" }]),
     );
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    click("我的账户");
+    click(/^设置/);
+    click("配置快照");
     click("恢复此快照");
     click("确认恢复");
     await waitFor(() =>
@@ -306,19 +372,184 @@ describe("native OneBridge window", () => {
   it("uses native MCP sync and prompt libraries directly", async () => {
     await start();
     click("专业版");
-    click("MCP 与提示词");
+    click("扩展与技能");
+    await screen.findByText("Review");
+    fireEvent.click(screen.getByRole("checkbox", { name: "WorkBuddy" }));
+    await waitFor(() =>
+      expect(mock.apply).toHaveBeenCalledWith("sample", "workbuddy", true),
+    );
+    fireEvent.click(screen.getByRole("tab", { name: "MCP 服务" }));
     await screen.findByText("filesystem");
     expect(screen.getAllByRole("checkbox")).toHaveLength(3);
     fireEvent.click(screen.getByRole("checkbox", { name: "WorkBuddy" }));
     await waitFor(() =>
       expect(mock.toggle).toHaveBeenCalledWith("id", "workbuddy", true),
     );
-    fireEvent.click(screen.getByRole("tab", { name: "提示词模板" }));
+    fireEvent.click(screen.getByRole("tab", { name: "提示词" }));
     await screen.findByText("尚未添加提示词模板");
     expect(mock.prompts.mock.calls.map(([k]) => k)).toEqual([
       "claude",
       "codex",
       "workbuddy",
     ]);
+  });
+
+  it("handles keyboard search and model selection without connecting a disconnected tool", async () => {
+    await start();
+    fireEvent.keyDown(window, { key: "k", ctrlKey: true, metaKey: false });
+    if (!screen.queryByRole("dialog"))
+      fireEvent.keyDown(window, { key: "k", metaKey: true });
+    const input = within(await screen.findByRole("dialog")).getByRole(
+      "combobox",
+    );
+    fireEvent.change(input, { target: { value: "WorkBuddy" } });
+    fireEvent.keyDown(input, { key: "ArrowDown" });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(
+      within(screen.getByRole("article", { name: "WorkBuddy" })).getByText(
+        "New C",
+      ),
+    ).toBeTruthy();
+    expect(actions("takeover")).toHaveLength(0);
+    expect(actions("publish").at(-1).widget.rows[2].selected).toBe("c");
+    expect(JSON.stringify(actions("publish"))).not.toMatch(
+      /example.test|1234|installation/,
+    );
+  });
+  it("disables the shortcut and badge at startup but keeps click and settings available", async () => {
+    localStorage.setItem("onebridge.shortcut", "off");
+    await start();
+    expect(button("快捷指令").querySelector("kbd")).toBeNull();
+    fireEvent.keyDown(window, { key: "k", metaKey: true });
+    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    click("快捷指令");
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    click("关闭");
+    click("我的账户");
+    click(/^设置/);
+    const input = screen.getByLabelText("昵称");
+    fireEvent.change(input, { target: { value: "Lin" } });
+    expect(document.querySelector(".ob-name")?.textContent).toContain("Lin");
+    click("外观");
+    click("深色");
+    expect(document.documentElement.dataset.obScheme).toBe("dark");
+    click("桌面应用");
+    click("预览");
+    await screen.findByText("菜单栏预览");
+    expect(actions("preview_widget")).toHaveLength(1);
+    expect(document.querySelectorAll(".ob-widget-row")).toHaveLength(3);
+    click("关闭");
+    expect(screen.getAllByRole("switch")).toHaveLength(2);
+  });
+  it("limits diagnostics to local metadata and the non-billable connection check", async () => {
+    await start();
+    click("环境诊断 Doctor");
+    await screen.findByText("OPENAI_BASE_URL");
+    expect(actions("ping")).toHaveLength(0);
+    click("关闭");
+    fireEvent.click(screen.getAllByText("测速")[0]);
+    await screen.findByText(/设备连接正常/);
+    expect(actions("ping")).toEqual([{ action: "ping", tool: "claude_code" }]);
+    expect(actions("takeover")).toHaveLength(0);
+  });
+  it("projects changes and confirms before restoring the newest tool snapshot", async () => {
+    await start();
+    fireEvent.click(screen.getAllByText("配置与 Diff")[1]);
+    click("变更 Diff");
+    await screen.findByText(/model = b/);
+    expect(actions("diff")).toEqual([
+      { action: "diff", tool: "codex_cli", model: "b" },
+    ]);
+    click("回滚最近快照");
+    click("取消");
+    expect(actions("restore_snapshot")).toHaveLength(0);
+  });
+  it("copies only a still-bound key via the native operation", async () => {
+    await start();
+    click("我的账户");
+    click(/^设置/);
+    click("复制");
+    await screen.findByText("已复制到剪贴板");
+    expect(actions("copy_key")).toEqual([
+      { action: "copy_key", tool: "claude_code", expected: "local" },
+    ]);
+  });
+  it("can sync a prompt to another tool only after confirmation", async () => {
+    mock.prompts.mockImplementation(async (k) =>
+      k === "claude"
+        ? {
+            p: { id: "p", name: "Doc", content: "Review notes", enabled: true },
+          }
+        : {},
+    );
+    await start();
+    click("扩展与技能");
+    fireEvent.click(screen.getByRole("tab", { name: "提示词" }));
+    await screen.findByText("Doc");
+    fireEvent.click(screen.getByRole("checkbox", { name: "Codex" }));
+    expect(mock.upsert).not.toHaveBeenCalled();
+    click("确认");
+    await waitFor(() =>
+      expect(mock.enable).toHaveBeenCalledWith("codex", expect.any(String)),
+    );
+    expect(mock.upsert).toHaveBeenCalledWith(
+      "codex",
+      expect.any(String),
+      expect.objectContaining({
+        name: "Doc",
+        content: "Review notes",
+        enabled: false,
+      }),
+    );
+  });
+
+  it("resolves menu picks against the active tool catalog and ignores stale models", async () => {
+    await start();
+    const pick = mock.listeners.get("onebridge-pick")!;
+    const send = (tool: string, model: string) =>
+      act(() => pick({ payload: { tool, model } }));
+    send("claude_code", "b");
+    send("workbuddy", "delisted");
+    expect(actions("update_model")).toHaveLength(0);
+    send("workbuddy", "c");
+    await waitFor(() =>
+      expect(actions("publish").at(-1).widget.rows[2].selected).toBe("c"),
+    );
+    expect(actions("takeover")).toHaveLength(0);
+    expect(actions("ping")).toHaveLength(0);
+  });
+  it("uses a server-issued, URL-escaped referral and never creates an order while browsing", async () => {
+    const previous = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    });
+    try {
+      await start();
+      click("用量与账单");
+      await waitFor(() =>
+        expect(button("复制邀请链接").hasAttribute("disabled")).toBe(false),
+      );
+      click("复制邀请链接");
+      expect(writeText).toHaveBeenCalledWith(
+        "https://onebridge.site/?ref=invite%2Flocal",
+      );
+      await screen.findByText("已复制到剪贴板");
+      expect(actions("order")).toHaveLength(0);
+    } finally {
+      if (previous) Object.defineProperty(navigator, "clipboard", previous);
+      else Reflect.deleteProperty(navigator, "clipboard");
+    }
+  });
+  it("renders both additional languages in the shell and in the tools", async () => {
+    await syncLanguageFromSettings("ja");
+    await start();
+    expect(button("マイツール")).toBeTruthy();
+    expect(screen.getAllByText("速度測定")).toHaveLength(3);
+    await act(async () => syncLanguageFromSettings("zh-TW"));
+    expect(button("用量與帳單")).toBeTruthy();
+    expect(screen.getAllByText("測速")).toHaveLength(3);
   });
 });

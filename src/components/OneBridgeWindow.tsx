@@ -1,79 +1,194 @@
-import { useEffect, useRef, useState } from "react";
-import { getVersion } from "@tauri-apps/api/app";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   Blocks,
   ChevronRight,
   CircleHelp,
   ExternalLink,
-  GitBranch,
-  Globe,
-  ShieldCheck,
+  Layers,
+  LogOut,
+  Search,
+  Settings2,
   Terminal,
   User,
   Wallet,
 } from "lucide-react";
-import { syncLanguageFromSettings } from "@/i18n";
-import { settingsApi } from "@/lib/api/settings";
-import { formatUnits, useDesktop, type Page } from "./OneBridgeExperience";
+import {
+  formatUnits,
+  useDesktop,
+  type Page,
+  type Desktop,
+} from "./OneBridgeExperience";
 import { Tools } from "./onebridge/Tools";
-import { Billing } from "./onebridge/Billing";
-import { Security } from "./onebridge/Security";
+import { Billing, Prices } from "./onebridge/Billing";
 import { Providers, Extensions } from "./onebridge/Professional";
 import { Dialogs } from "./onebridge/Dialogs";
+import { isMac, keyText } from "./onebridge/Preferences";
+import { useCommands } from "./onebridge/Commands";
 import "./OneBridgeWindow.css";
+import "./onebridge/Workspace.css";
 
+function Profile({ d }: { d: Desktop }) {
+  const { prefs, t, signed } = d;
+  const [show, toggle] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!show) return;
+    const dismiss = (e: Event) => {
+      if (!box.current?.contains(e.target as Node)) toggle(false);
+    };
+    const close = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        toggle(false);
+        trigger.current?.focus();
+      }
+    };
+    document.addEventListener("pointerdown", dismiss);
+    document.addEventListener("focusin", dismiss);
+    document.addEventListener("keydown", close);
+    return () => {
+      document.removeEventListener("pointerdown", dismiss);
+      document.removeEventListener("focusin", dismiss);
+      document.removeEventListener("keydown", close);
+    };
+  }, [show]);
+  useEffect(() => {
+    if (d.modal || !signed) toggle(false);
+  }, [d.modal, signed]);
+  const balance = d.session.summary?.available_units;
+  const precise = formatUnits(balance, "precision");
+  const settings = t("设置", "Settings");
+  if (!signed)
+    return (
+      <div className="ob-profile ob-guest">
+        <button className="v-btn" onClick={() => d.open({ kind: "login" })}>
+          <User />
+          {t("登录", "Sign in")}
+        </button>
+        <button
+          className="v-btn plain"
+          aria-label={settings}
+          title={settings}
+          onClick={() => d.open({ kind: "settings" })}
+        >
+          <Settings2 />
+        </button>
+      </div>
+    );
+  return (
+    <div className="ob-profile" ref={box}>
+      <button
+        className="ob-user"
+        aria-label={t("我的账户", "My account")}
+        aria-expanded={show}
+        ref={trigger}
+        onClick={() => toggle(!show)}
+      >
+        <span className="ob-face" style={{ background: prefs.user.color }}>
+          {prefs.initials}
+        </span>
+        <span className="ob-name">
+          <b>{prefs.name}</b>
+          <span title={precise} data-tip={precise}>
+            {formatUnits(balance, "balance")}
+          </span>
+        </span>
+        <ChevronRight size={14} />
+      </button>
+      {show && (
+        <div className="ob-pop" onClick={() => toggle(false)}>
+          <small title={d.local?.email}>{d.local?.email}</small>
+          <hr />
+          <button onClick={() => d.open({ kind: "settings" })}>
+            <Settings2 />
+            {settings}
+            <kbd>{isMac ? "⌘," : "Ctrl+,"}</kbd>
+          </button>
+          <button onClick={() => d.open({ kind: "help" })}>
+            <CircleHelp />
+            {t("帮助", "Help")}
+            <ChevronRight />
+          </button>
+          <hr />
+          <button onClick={() => void d.web()}>
+            <ExternalLink />
+            {t("网页控制台", "Web console")}
+            <span>↗</span>
+          </button>
+          <hr />
+          <button disabled={d.busy} onClick={() => void d.run(d.logout)}>
+            <LogOut />
+            {t("退出登录", "Sign out")}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Models({ d }: { d: Desktop }) {
+  const [routes, show] = useState(false);
+  const { t } = d;
+  return (
+    <>
+      {d.pro && (
+        <div className="ob-tabs">
+          <button aria-pressed={!routes} onClick={() => show(false)}>
+            {t("官方实时价目", "Live prices")}
+          </button>
+          <button aria-pressed={routes} onClick={() => show(true)}>
+            {t("线路与自备 Key", "Routes & keys")}
+          </button>
+        </div>
+      )}
+      {d.pro && routes ? <Providers d={d} /> : <Prices d={d} />}
+    </>
+  );
+}
 export default function OneBridgeWindow() {
   const d = useDesktop();
-  const { t, page, pro, signed, session } = d;
-  const [version, setVersion] = useState("");
+  const { t, page, pro, prefs } = d;
   const main = useRef<HTMLElement>(null);
-  useEffect(() => {
-    void getVersion()
-      .then(setVersion)
-      .catch(() => {});
-  }, []);
+  useCommands(d);
   useEffect(() => {
     if (main.current) main.current.scrollTop = 0;
-  }, [page]);
-  const balance = session.summary?.available_units;
-  const low = balance !== undefined && BigInt(balance) < 100000000n;
-  const email = d.local?.email;
-  const initials = (
-    email
-      ?.split("@")[0]
-      .split(/[._-]/)
-      .map((p) => p[0])
-      .join("")
-      .slice(0, 2) ?? ""
-  ).toUpperCase();
-  function nav(id: Page, Icon: typeof Terminal, title: string) {
+  }, [page, pro]);
+  function nav(
+    id: Page,
+    Icon: typeof Terminal,
+    title: string,
+    badge?: ReactNode,
+  ) {
     return (
       <button
-        key={id}
         className="v-nav"
         aria-current={page === id ? "page" : undefined}
         aria-label={title}
         title={title}
         onClick={() => d.navigate(id)}
       >
-        <Icon size={16} />
+        <Icon size={17} />
         <span>{title}</span>
-        {id === "tools" && (
-          <b className={"v-pill " + (d.count ? "positive" : "")}>{d.count}/3</b>
-        )}
+        {badge}
       </button>
     );
   }
-  const caption =
-    t("精确可用余额", "Available balance") + " " + formatUnits(balance);
   return (
     <div className="ob-v3 v-shell">
       <header className="v-top" data-tauri-drag-region>
         <div className="v-logo" data-tauri-drag-region>
-          <img src="./window/brand.svg" width="24" height="24" alt="" />
+          <img src="./window/brand.svg" width="22" height="22" alt="" />
           <strong>OneBridge</strong>
-          {version && <span>v{version}</span>}
         </div>
+        <button
+          className="ob-search"
+          aria-label={t("快捷指令", "Commands")}
+          onClick={() => d.open({ kind: "palette" })}
+        >
+          <Search size={15} />
+          <span>{t("搜索快捷指令", "Search commands")}</span>
+          {prefs.shortcut !== "off" && <kbd>{keyText[prefs.shortcut]}</kbd>}
+        </button>
         <div
           className="v-segments v-mode"
           role="group"
@@ -86,121 +201,33 @@ export default function OneBridgeWindow() {
             {t("专业版", "Pro")}
           </button>
         </div>
-        <div className="v-account">
-          <button
-            className="v-btn plain"
-            title={t("帮助", "Help")}
-            aria-label={t("帮助", "Help")}
-            onClick={() => d.open({ kind: "help" })}
-          >
-            <CircleHelp />
-            <span>{t("帮助", "Help")}</span>
-          </button>
-          <button
-            className="v-btn plain"
-            title={t("切换语言", "Language")}
-            aria-label={t("切换语言", "Language")}
-            onClick={() =>
-              void d.run(async () => {
-                const language = t("en", "zh") as "en" | "zh";
-                const settings = await settingsApi.get();
-                await settingsApi.save({ ...settings, language });
-                await syncLanguageFromSettings(language);
-              })
-            }
-          >
-            <Globe />
-            <span>{t("简体中文", "English")}</span>
-          </button>
-          {signed ? (
-            <>
-              <button
-                className={"v-btn v-balance " + (low ? "low" : "")}
-                title={caption}
-                data-tip={caption}
-                onClick={() => d.navigate("billing")}
-              >
-                <span>{t("余额", "Balance")}</span>
-                <strong>{formatUnits(balance, "balance")}</strong>
-                {low && <b>{t("偏低", "Low")}</b>}
-              </button>
-              <button
-                className="v-avatar"
-                title={email || t("我的账户", "My account")}
-                aria-label={t("我的账户", "My account")}
-                onClick={() => d.open({ kind: "account" })}
-              >
-                {initials || <User size={15} />}
-              </button>
-            </>
-          ) : (
-            <button
-              className="v-btn dark"
-              onClick={() => d.open({ kind: "login" })}
-            >
-              <User />
-              {t("登录", "Sign in")}
-            </button>
-          )}
-        </div>
       </header>
       <div className="v-body">
         <aside>
           <nav aria-label={t("主导航", "Navigation")}>
-            <div className="v-section">{t("核心工作台", "Workspace")}</div>
-            {nav("tools", Terminal, t("我的工具", "My tools"))}
-            {nav("billing", Wallet, t("余额与价目", "Balance & prices"))}
             {nav(
-              "security",
-              ShieldCheck,
-              t("设备与安全", "Devices & security"),
+              "tools",
+              Terminal,
+              t("我的工具", "My tools"),
+              <b className={"v-pill " + (d.count ? "positive" : "")}>
+                {d.count}/3
+              </b>,
             )}
-            {pro && (
-              <>
-                <div className="v-section pro">
-                  {t("专业配置", "Advanced")}
-                  <b>PRO</b>
-                </div>
-                {nav(
-                  "providers",
-                  GitBranch,
-                  t("线路与自备 Key", "Routes & keys"),
-                )}
-                {nav("extensions", Blocks, t("MCP 与提示词", "MCP & prompts"))}
-              </>
+            {nav(
+              "models",
+              Layers,
+              t("模型与价目", "Models & prices"),
+              <b className="v-pill">{d.catalog?.items.length ?? "—"}</b>,
             )}
+            {nav(
+              "extensions",
+              Blocks,
+              t("扩展与技能", "Extensions"),
+              <small>MCP · Skills</small>,
+            )}
+            {nav("billing", Wallet, t("用量与账单", "Usage & billing"))}
           </nav>
-          <footer>
-            <button
-              className="v-btn plain"
-              title={t("系统钥匙串", "System keychain")}
-              onClick={() => d.navigate("security")}
-            >
-              <i
-                className={
-                  "v-dot " +
-                  (signed && d.local?.keychain !== false ? "ready" : "")
-                }
-              />
-              <span>
-                {t("系统钥匙串", "Keychain")} ·{" "}
-                {d.local?.keychain === false
-                  ? t("不可用", "Unavailable")
-                  : signed
-                    ? t("已就绪", "Ready")
-                    : t("未绑定", "Unbound")}
-              </span>
-              <ChevronRight />
-            </button>
-            <button
-              className="v-btn"
-              title={t("打开网页控制台", "Open web console")}
-              onClick={() => void d.web()}
-            >
-              <ExternalLink />
-              <span>{t("打开网页控制台", "Open web console")}</span>
-            </button>
-          </footer>
+          <Profile d={d} />
         </aside>
         <main ref={main} aria-label={t("主工作区", "Workspace")}>
           <div className="v-content">
@@ -213,10 +240,9 @@ export default function OneBridgeWindow() {
               </div>
             )}
             {page === "tools" && <Tools d={d} />}
-            {page === "billing" && <Billing d={d} />}
-            {page === "security" && <Security d={d} />}
-            {page === "providers" && <Providers d={d} />}
+            {page === "models" && <Models d={d} />}
             {page === "extensions" && <Extensions d={d} />}
+            {page === "billing" && <Billing d={d} />}
           </div>
         </main>
       </div>

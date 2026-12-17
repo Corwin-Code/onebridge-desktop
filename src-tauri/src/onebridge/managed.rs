@@ -1,3 +1,4 @@
+pub(crate) mod diagnostics;
 pub(crate) mod workspace;
 use super::vault;
 use crate::services::sync_crypto;

@@ -175,7 +175,8 @@ pub(crate) fn details() -> Result<Value, String> {
                     tool["binding"] = json!(j.binding);
                     tool["model"] = json!(raw.as_deref().and_then(|v| current_model(t, v)));
                     if let Ok(k) = actual_key(&j, t) {
-                        tool["masked"] = json!(format!("••••••••{}", &k[k.len() - 4..]));
+                        tool["masked"] =
+                            json!(format!("{}••••••••{}", &k[..10], &k[k.len() - 4..]));
                     } else {
                         tool["conflict"] = json!(true);
                     }
@@ -199,12 +200,23 @@ pub(crate) fn details() -> Result<Value, String> {
 pub(crate) fn preview(t: Tool, origin: &str, model: &str) -> Result<Value, String> {
     // Construct a complete, shareable projection of the fields we manage.
     // Never render unrelated credentials from the user's file or export a usable token.
-    let key = format!("ob_device_{}", "0".repeat(64));
-    let template = patched(t, None, origin, &key, model)?;
-    let text = String::from_utf8(template)
-        .map_err(|_| "配置编码异常")?
-        .replace(&key, "<ONEBRIDGE_DEVICE_KEY>");
+    let text = masked_projection(t, None, origin, model)?;
     Ok(json!({"text":text,"exists":t.path().is_file()}))
+}
+
+// Callers must select only newly managed fields before returning any projection
+// with original content. An existing file can contain unrelated secrets.
+pub(super) fn masked_projection(
+    t: Tool,
+    original: Option<&[u8]>,
+    origin: &str,
+    model: &str,
+) -> Result<String, String> {
+    let key = format!("ob_device_{}", "0".repeat(64));
+    let template = patched(t, original, origin, &key, model)?;
+    Ok(String::from_utf8(template)
+        .map_err(|_| "配置编码异常")?
+        .replace(&key, "<ONEBRIDGE_DEVICE_KEY>"))
 }
 
 pub(crate) fn reveal(t: Tool) -> Result<Value, String> {
@@ -569,28 +581,7 @@ pub(crate) fn device_name() -> String {
 }
 
 pub(crate) fn environment() -> Value {
-    let mut found = json!({});
-    for (tool, cmd) in [
-        (Tool::ClaudeCode, "claude"),
-        (Tool::CodexCli, "codex"),
-        (Tool::WorkBuddy, "workbuddy"),
-    ] {
-        let on_path = std::env::var_os("PATH").is_some_and(|s| {
-            std::env::split_paths(&s)
-                .filter(|p| p.is_absolute())
-                .any(|d| {
-                    ["", ".exe", ".cmd"]
-                        .iter()
-                        .any(|ext| d.join(format!("{cmd}{ext}")).is_file())
-                })
-        });
-        if on_path {
-            let version = crate::commands::local_tool_version(cmd);
-            found[tool.name()] =
-                json!(version.filter(|s| s.len() < 64 && s.chars().any(|c| c.is_ascii_digit())));
-        }
-    }
-    found
+    json!({"claude_code":super::diagnostics::on_path("claude"),"codex_cli":super::diagnostics::on_path("codex"),"workbuddy":super::diagnostics::on_path("workbuddy")})
 }
 
 #[cfg(test)]
