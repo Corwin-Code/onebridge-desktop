@@ -548,6 +548,17 @@ describe("native OneBridge window", () => {
       /example.test|1234|installation/,
     );
   });
+  it("can dismiss the palette immediately after the option-space shortcut", async () => {
+    localStorage.setItem("onebridge.shortcut", "space");
+    await start();
+    fireEvent.keyDown(window, { key: " ", code: "Space", altKey: true });
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    fireEvent.keyDown(window, { key: "Escape", isComposing: true });
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(actions("update_model")).toEqual([]);
+  });
   it("disables the shortcut and badge at startup but keeps click and settings available", async () => {
     localStorage.setItem("onebridge.shortcut", "off");
     await start();

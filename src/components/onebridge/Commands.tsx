@@ -54,6 +54,17 @@ export function useCommands(d: Desktop) {
     }
     function key(e: KeyboardEvent) {
       if (e.repeat || e.isComposing || e.defaultPrevented) return;
+      // The palette can receive Escape before the portal registers its dismiss handler.
+      if (
+        e.key === "Escape" &&
+        current.current.modal?.kind === "palette" &&
+        !current.current.busy
+      ) {
+        e.preventDefault();
+        current.current.open(null);
+        current.current.notify("");
+        return;
+      }
       if (commandKey(e, current.current.prefs.shortcut)) {
         e.preventDefault();
         open("palette");
