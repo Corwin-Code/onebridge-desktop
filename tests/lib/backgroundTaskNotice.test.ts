@@ -20,7 +20,7 @@ async function load() {
 type Options = { action: { onClick: () => void }; description: string };
 const lastOptions = () => warning.mock.calls.at(-1)?.[1] as Options;
 
-describe("notifyBackgroundTaskFailed", () => {
+describe("notifyModelImportFailed", () => {
   beforeEach(() => {
     warning.mockReset();
     success.mockReset();
@@ -29,40 +29,19 @@ describe("notifyBackgroundTaskFailed", () => {
     localStorage.clear();
   });
 
-  it("names the failed task and shows each task at most once per launch", async () => {
-    const { notifyBackgroundTaskFailed } = await load();
-    notifyBackgroundTaskFailed("updateCheck", new Error("offline"));
-    notifyBackgroundTaskFailed("updateCheck", new Error("offline"));
-    notifyBackgroundTaskFailed(
-      "modelsDevSync",
-      new Error(
-        "error sending request for url (https://dl.ccswitch.io/latest.json)",
-      ),
+  it("summarizes connection failures without exposing URLs or duplicating notices", async () => {
+    const { notifyModelImportFailed } = await load();
+    const error = new Error(
+      "error sending request for url (https://updates.invalid/example)",
     );
-
+    notifyModelImportFailed(error);
+    notifyModelImportFailed(error);
     const { default: i18n } = await import("@/i18n");
-    expect(warning.mock.calls.map((call) => call[0])).toEqual([
-      i18n.t("backgroundTask.updateCheckFailed.title"),
-      i18n.t("backgroundTask.modelsDevSyncFailed.title"),
-    ]);
-    expect(warning.mock.calls[0][1]?.description ?? "").not.toMatch(
-      /ccswitch|offline/i,
-    );
-    // 连接层失败的原文换成一句话
+    expect(warning).toHaveBeenCalledTimes(1);
     expect(lastOptions().description).toContain(
       i18n.t("backgroundTask.networkError"),
     );
-    expect(lastOptions().description).not.toContain("offline");
-  });
-
-  it("stays quiet in later launches after the user mutes the update check", async () => {
-    const first = await load();
-    first.notifyBackgroundTaskFailed("updateCheck", "offline");
-    lastOptions().action.onClick();
-
-    const next = await load();
-    next.notifyBackgroundTaskFailed("updateCheck", "offline");
-    expect(warning).toHaveBeenCalledTimes(1);
+    expect(lastOptions().description).not.toMatch(/https?:|updates\.invalid/i);
   });
 
   it("turns off models.dev auto sync from the notice", async () => {
@@ -77,8 +56,8 @@ describe("notifyBackgroundTaskFailed", () => {
     getModelsDevSyncConfig.mockResolvedValue({ config, configPath: "/x" });
     saveModelsDevSyncConfig.mockResolvedValue(undefined);
 
-    const { notifyBackgroundTaskFailed } = await load();
-    notifyBackgroundTaskFailed("modelsDevSync", "offline");
+    const { notifyModelImportFailed } = await load();
+    notifyModelImportFailed("offline");
     lastOptions().action.onClick();
 
     await vi.waitFor(() => expect(success).toHaveBeenCalled());

@@ -16,7 +16,7 @@
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 use serde_json::{json, Value};
 
-pub(crate) const OPENAI_REASONING_ITEM_PREFIX: &str = "ccswitch-openai-reasoning-v1:";
+pub(crate) const OPENAI_REASONING_ITEM_PREFIX: &str = "onebridge-openai-reasoning-v1:";
 
 /// The only fields safe to send back as a `reasoning` input item:
 /// `encrypted_content` is the stateless-replay payload, `id`/`summary` are
@@ -62,7 +62,8 @@ pub(crate) fn encode_openai_reasoning_item(item: &Value) -> Option<String> {
 }
 
 pub(crate) fn decode_openai_reasoning_item(encoded: &str) -> Option<Value> {
-    let payload = encoded.strip_prefix(OPENAI_REASONING_ITEM_PREFIX)?;
+    let payload =
+        crate::legacy_format::envelope_body(encoded)?.strip_prefix("openai-reasoning-v1:")?;
     let bytes = URL_SAFE_NO_PAD.decode(payload).ok()?;
     let item: Value = serde_json::from_slice(&bytes).ok()?;
     (item.get("type").and_then(Value::as_str) == Some("reasoning"))

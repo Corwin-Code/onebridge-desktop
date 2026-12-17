@@ -1979,7 +1979,7 @@ fn test_encrypted_reasoning_round_trips_through_anthropic_history() {
     assert_eq!(thinking["type"], "thinking");
     assert!(thinking["signature"]
         .as_str()
-        .is_some_and(|value| value.starts_with("ccswitch-openai-reasoning-v1:")));
+        .is_some_and(|value| value.starts_with("onebridge-openai-reasoning-v1:")));
 
     let replay = anthropic_to_responses(
         json!({
@@ -2013,7 +2013,7 @@ fn test_replayed_legacy_envelope_omits_output_only_fields() {
         "status": "completed"
     });
     let signature = format!(
-        "ccswitch-openai-reasoning-v1:{}",
+        "onebridge-openai-reasoning-v1:{}",
         URL_SAFE_NO_PAD.encode(serde_json::to_vec(&legacy).unwrap())
     );
     let replay = anthropic_to_responses(

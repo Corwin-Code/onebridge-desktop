@@ -2,7 +2,6 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import OneBridgeWindow from "./components/OneBridgeWindow";
 import { DatabaseUpgrade } from "./components/DatabaseUpgrade";
-import { UpdateProvider } from "./contexts/UpdateContext";
 import "./index.css";
 // 导入国际化配置
 import i18n, { i18nReady, syncLanguageFromSettings } from "./i18n";
@@ -26,11 +25,6 @@ import { initializeWindowActivity } from "@/lib/windowActivity";
 import { initializeInputModality } from "@/lib/inputModality";
 import { initializeInterfacePrefs } from "@/lib/interfacePrefs";
 import { disableContextMenu } from "@/lib/disableContextMenu";
-
-// Unsigned builds do not register the native updater plugin.
-const DesktopUpdates = import.meta.env.ONEBRIDGE_UPDATER_ENABLED
-  ? UpdateProvider
-  : React.Fragment;
 
 installGlobalErrorHandlers();
 disableContextMenu();
@@ -146,16 +140,14 @@ async function bootstrap() {
       <FrontendErrorBoundary>
         <QueryClientProvider client={queryClient}>
           <ThemeProvider defaultTheme="light" storageKey="onebridge.v3.light">
-            <DesktopUpdates>
-              {/* 系统开了「减少动态效果」时，framer-motion 的位移动画一律跳过 */}
-              <MotionConfig reducedMotion="user">
-                {/* 全局悬停提示：移上去立即出现（HoverTip） */}
-                <TooltipProvider delayDuration={0} skipDelayDuration={0}>
-                  <OneBridgeWindow />
-                </TooltipProvider>
-              </MotionConfig>
-              <Toaster />
-            </DesktopUpdates>
+            {/* 系统开了「减少动态效果」时，framer-motion 的位移动画一律跳过 */}
+            <MotionConfig reducedMotion="user">
+              {/* 全局悬停提示：移上去立即出现（HoverTip） */}
+              <TooltipProvider delayDuration={0} skipDelayDuration={0}>
+                <OneBridgeWindow />
+              </TooltipProvider>
+            </MotionConfig>
+            <Toaster />
           </ThemeProvider>
         </QueryClientProvider>
       </FrontendErrorBoundary>

@@ -27,7 +27,7 @@ use std::{
 };
 
 /// 条目归属标记：值是 CC Switch 的供应商 id。WorkBuddy 不校验未知字段，会原样保留。
-pub(crate) const OWNER_FIELD: &str = "ccSwitchProviderId";
+pub(crate) const OWNER_FIELD: &str = "oneBridgeProviderId";
 
 /// 供应商层面的字段，写入时复制到每个模型条目（条目自己的同名字段优先）。
 const SHARED_FIELDS: [&str; 4] = ["vendor", "url", "apiKey", "api"];
@@ -96,7 +96,16 @@ fn models_of(document: &Map<String, Value>) -> Result<&[Value], AppError> {
 }
 
 fn owner_of(model: &Value) -> Option<&str> {
-    model.get(OWNER_FIELD).and_then(Value::as_str)
+    model
+        .get(OWNER_FIELD)
+        .or_else(|| {
+            model
+                .as_object()?
+                .iter()
+                .find(|(key, _)| crate::legacy_format::is_field(key, "ProviderId"))
+                .map(|(_, value)| value)
+        })
+        .and_then(Value::as_str)
 }
 
 fn model_id(model: &Value) -> Option<&str> {
@@ -137,7 +146,9 @@ fn providers_at(path: &Path) -> Result<IndexMap<String, Value>, AppError> {
             let models = entries
                 .into_iter()
                 .map(|mut entry| {
-                    entry.remove(OWNER_FIELD);
+                    entry.retain(|key, _| {
+                        key != OWNER_FIELD && !crate::legacy_format::is_field(key, "ProviderId")
+                    });
                     // 写入时补的名字（= 厂商标签）不读回，改厂商标签后跟着变。
                     if entry.contains_key("name") && entry.get("name") == entry.get("vendor") {
                         entry.remove("name");
@@ -218,7 +229,10 @@ fn expand_entries(id: &str, config: &Value) -> Vec<Value> {
                 entry.insert("id".into(), model_id.clone());
             }
             for (key, value) in &model {
-                if key != "id" && key != OWNER_FIELD {
+                if key != "id"
+                    && key != OWNER_FIELD
+                    && !crate::legacy_format::is_field(key, "ProviderId")
+                {
                     entry.insert(key.clone(), value.clone());
                 }
             }

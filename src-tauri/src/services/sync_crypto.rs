@@ -1,7 +1,7 @@
 //! AES-256-GCM encryption/decryption for cloud sync artifacts (WebDAV / S3).
 //!
-//! File format: `HEADER(15) || SALT(16) || NONCE(12) || CIPHERTEXT+TAG(variable)`
-//! - Header: `CCSWITCH ENC v2`
+//! File format: `HEADER(16, legacy 15) || SALT(16) || NONCE(12) || CIPHERTEXT+TAG(variable)`
+//! - Header: `ONEBRIDGE ENC v2`
 //! - Key derivation: PBKDF2-HMAC-SHA256 (600,000 iterations) -> 256-bit AES key
 //! - AAD: `HEADER || SALT` (authenticates format version and salt)
 //! - Uses `ring` crate (already a transitive dependency via rustls).
@@ -20,8 +20,8 @@ const SALT_LEN: usize = 16;
 const KEY_LEN: usize = 32;
 const TAG_LEN: usize = 16;
 const HMAC_LEN: usize = 32;
-const HEADER_PREFIX: &[u8] = b"CCSWITCH ENC ";
-const HEADER: &[u8] = b"CCSWITCH ENC v2";
+const HEADER_PREFIX: &[u8] = b"ONEBRIDGE ENC ";
+const HEADER: &[u8] = b"ONEBRIDGE ENC v2";
 const KEY_CHECK_MESSAGE: &[u8] = b"onebridge-sync-key-check-v2";
 const PBKDF2_ITERATIONS: NonZeroU32 = NonZeroU32::new(600_000).unwrap();
 
@@ -73,11 +73,22 @@ fn derive_key(salt: &[u8], passphrase: &str) -> [u8; KEY_LEN] {
     key
 }
 
-fn build_aad(header: &[u8], salt: &[u8]) -> [u8; HEADER.len() + SALT_LEN] {
-    let mut aad = [0u8; HEADER.len() + SALT_LEN];
-    aad[..HEADER.len()].copy_from_slice(header);
-    aad[HEADER.len()..].copy_from_slice(salt);
-    aad
+fn build_aad(header: &[u8], salt: &[u8]) -> Vec<u8> {
+    [header, salt].concat()
+}
+
+// Keep the exact bytes of the original header for AES-GCM authentication.
+fn header_prefix_len(data: &[u8]) -> Option<usize> {
+    if data.starts_with(HEADER_PREFIX) {
+        return Some(HEADER_PREFIX.len());
+    }
+    const LEGACY_LEN: usize = 8;
+    let (name, rest) = data.split_at_checked(LEGACY_LEN)?;
+    let name = std::str::from_utf8(name).ok()?;
+    (rest.starts_with(b" ENC ")
+        && name.bytes().all(|c| c.is_ascii_uppercase())
+        && crate::legacy_format::is_namespace(name))
+    .then_some(LEGACY_LEN + b" ENC ".len())
 }
 
 /// Encrypt data with a passphrase. Returns `header || salt || nonce || ciphertext+tag`.
@@ -112,12 +123,12 @@ pub fn encrypt(data: &[u8], passphrase: &str) -> Result<Vec<u8>, String> {
 
 /// Decrypt data with a passphrase. Expects `header || salt || nonce || ciphertext+tag`.
 pub fn decrypt(data: &[u8], passphrase: &str) -> Result<Vec<u8>, String> {
-    let header_len = HEADER.len();
-    if data.len() < header_len || &data[..header_len] != HEADER {
-        return Err(
-            "Unsupported or invalid encryption header — expected CCSWITCH ENC v2".to_string(),
-        );
-    }
+    let header_len = header_prefix_len(data)
+        .filter(|&len| data[len..].starts_with(b"v2"))
+        .map(|len| len + 2)
+        .ok_or_else(|| {
+            "Unsupported or invalid encryption header — expected ONEBRIDGE ENC v2".to_string()
+        })?;
 
     let min_len = header_len + SALT_LEN + NONCE_LEN + TAG_LEN;
     if data.len() < min_len {
@@ -136,16 +147,16 @@ pub fn decrypt(data: &[u8], passphrase: &str) -> Result<Vec<u8>, String> {
         .map_err(|e| format!("Failed to create key: {e}"))?;
     let mut opening_key = OpeningKey::new(unbound_key, SingleNonce::new(nonce_bytes));
 
-    let aad = build_aad(HEADER, salt);
+    let aad = build_aad(&data[..header_len], salt);
     let plaintext = opening_key
         .open_in_place(Aad::from(&aad), &mut ciphertext)
         .map_err(|e| format!("Decryption failed (wrong key?): {e}"))?;
     Ok(plaintext.to_vec())
 }
 
-/// Check if data starts with a CC Switch encryption header (`CCSWITCH ENC ...`).
+/// Detect current and historical encrypted artifacts, including unsupported versions.
 pub fn is_encrypted(data: &[u8]) -> bool {
-    data.starts_with(HEADER_PREFIX)
+    header_prefix_len(data).is_some()
 }
 
 /// Compute a random salt and HMAC-SHA256 key-check token derived via PBKDF2-HMAC-SHA256.
@@ -237,7 +248,7 @@ mod tests {
         let passphrase = "my-secret-key";
         let encrypted = encrypt(data, passphrase).unwrap();
         assert!(is_encrypted(&encrypted));
-        assert!(encrypted.starts_with(b"CCSWITCH ENC v2"));
+        assert!(encrypted.starts_with(b"ONEBRIDGE ENC v2"));
         let decrypted = decrypt(&encrypted, passphrase).unwrap();
         assert_eq!(decrypted, data);
     }
@@ -274,11 +285,11 @@ mod tests {
 
     #[test]
     fn unsupported_version_detected_as_encrypted_and_rejected() {
-        let mut legacy = b"CCSWITCH ENC v1".to_vec();
+        let mut legacy = b"ONEBRIDGE ENC v1".to_vec();
         legacy.extend_from_slice(&[0u8; 64]);
         assert!(is_encrypted(&legacy));
         let err = decrypt(&legacy, "passphrase").unwrap_err();
-        assert!(err.contains("CCSWITCH ENC v2"));
+        assert!(err.contains("ONEBRIDGE ENC v2"));
     }
 
     #[test]

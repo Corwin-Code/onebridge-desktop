@@ -2184,7 +2184,7 @@ impl RequestForwarder {
             && !codex_responses_to_anthropic
         {
             if codex_official_auth_passthrough {
-                if super::providers::codex_compaction::scrub_ccswitch_state_for_official(
+                if super::providers::codex_compaction::scrub_onebridge_state_for_official(
                     &mut request_body,
                 ) {
                     privacy_dirty = true;

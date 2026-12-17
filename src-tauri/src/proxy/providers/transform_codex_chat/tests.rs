@@ -3960,8 +3960,8 @@ fn message_item_ids_use_msg_prefix() {
         "msg_msg_1_0"
     );
     // IDs without a `resp_` prefix still gain the required `msg_` prefix.
-    assert_eq!(response_message_item_id("resp_ccswitch"), "msg_ccswitch");
-    assert_eq!(response_message_item_id("ccswitch"), "msg_ccswitch");
+    assert_eq!(response_message_item_id("resp_onebridge"), "msg_onebridge");
+    assert_eq!(response_message_item_id("onebridge"), "msg_onebridge");
 }
 
 #[test]

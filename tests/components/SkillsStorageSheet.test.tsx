@@ -38,7 +38,7 @@ vi.mock("@/hooks/useSettings", () => ({
 
 vi.mock("@/hooks/useSkills", () => ({
   useInstalledSkills: () => ({ data: m.installed }),
-  useCcSwitchSkillsDir: () => ({ data: "/Users/jason/.onebridge/skills" }),
+  useOneBridgeSkillsDir: () => ({ data: "/Users/jason/.onebridge/skills" }),
   useResyncSkillsToApps: () => ({ mutateAsync: m.resync, isPending: false }),
   useIsResyncingSkills: () => false,
 }));
@@ -46,7 +46,7 @@ vi.mock("@/hooks/useSkills", () => ({
 vi.mock("@/lib/api/skills", () => ({
   skillsApi: {
     migrateStorage: m.migrate,
-    openCcSwitchSkillsDir: m.openDir,
+    openOneBridgeSkillsDir: m.openDir,
   },
 }));
 
@@ -119,7 +119,7 @@ describe("SkillsStorageSheet", () => {
     m.installed = [{ id: "a" }, { id: "b" }];
     renderDialog();
 
-    expect(radio("skills.storageSheet.locationCcSwitch")).toBeChecked();
+    expect(radio("skills.storageSheet.locationOneBridge")).toBeChecked();
     expect(moveButton()).toBeDisabled();
     // 原因是看得见的一行，按钮用 aria-describedby 指向它
     expect(moveButton()).toHaveAccessibleDescription(

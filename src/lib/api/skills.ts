@@ -302,12 +302,12 @@ export const skillsApi = {
   },
 
   /** OneBridge 目录下放 Skill 主副本的路径（改过配置目录就是改后的） */
-  async getCcSwitchSkillsDir(): Promise<string> {
+  async getOneBridgeSkillsDir(): Promise<string> {
     return await invoke("get_cc_switch_skills_dir");
   },
 
   /** 在文件管理器里打开 OneBridge 目录下的 Skills 目录 */
-  async openCcSwitchSkillsDir(): Promise<void> {
+  async openOneBridgeSkillsDir(): Promise<void> {
     await invoke("open_cc_switch_skills_dir");
   },
 

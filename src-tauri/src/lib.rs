@@ -33,6 +33,7 @@ mod init_status;
 mod jsonc_document;
 mod kimi_config;
 mod kimi_session;
+mod legacy_format;
 mod lightweight;
 #[cfg(target_os = "linux")]
 mod linux_fix;
@@ -1418,9 +1419,6 @@ pub fn run() {
                 }
             }
 
-            // 自动更新：开关打开时后台定时检查并下载新版本（装不装由用户确认）
-            crate::app_update::spawn_background_loop(app.handle().clone());
-
             // 异常退出恢复 + 代理状态自动恢复
             let app_handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
@@ -1638,7 +1636,6 @@ pub fn run() {
             commands::install_update_and_restart,
             commands::get_auto_update_status,
             commands::download_app_update,
-            commands::check_app_update_available,
             commands::check_for_updates,
             commands::open_portable_update_download,
             commands::is_portable_mode,

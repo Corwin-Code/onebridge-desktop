@@ -12,7 +12,7 @@ use std::fs;
 use std::io::{ErrorKind, Write as _};
 use std::path::{Component, Path, PathBuf};
 
-const OWNER: &str = "ccSwitchCopilotCli";
+const OWNER: &str = "oneBridgeCopilotCli";
 const MAX_CONFIG_BYTES: u64 = 8 * 1024 * 1024;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -288,7 +288,13 @@ fn target_path(raw: &str) -> Result<PathBuf, AppError> {
 }
 
 fn owned(group: &Value) -> bool {
-    group["vendor"] == "customendpoint" && group.get(OWNER).and_then(Value::as_str).is_some()
+    group["vendor"] == "customendpoint"
+        && group.as_object().is_some_and(|map| {
+            map.iter().any(|(key, value)| {
+                (key == OWNER || crate::legacy_format::is_field(key, "CopilotCli"))
+                    && value.is_string()
+            })
+        })
 }
 
 fn merged_source(before: Option<&[u8]>, groups: &[Value]) -> Result<Option<Vec<u8>>, AppError> {

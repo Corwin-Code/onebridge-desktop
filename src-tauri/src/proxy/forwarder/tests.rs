@@ -3282,7 +3282,7 @@ mod codex_stack {
         }
 
         // 开关关闭：三处原文都到了上游。第三方原生 Responses 收到的压缩摘要已被展开成
-        // 明文用户消息（`scrub_ccswitch_state_for_official` 之前的转换），
+        // 明文用户消息（`scrub_onebridge_state_for_official` 之前的转换），
         // 这正是旧版在 handler 入口过滤时漏掉的内容。
         let seen = send(
             &forwarder(false),

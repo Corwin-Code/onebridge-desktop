@@ -43,7 +43,7 @@ fn projects_wire_model_capabilities_limits_and_custom_api_prefix() {
     assert_eq!(model["maxInputTokens"], 100000);
     assert_eq!(model["maxOutputTokens"], 8192);
     assert_eq!(model["requestHeaders"]["X-Project"], "test");
-    assert!(group["ccSwitchCopilotCli"].is_string());
+    assert!(group["oneBridgeCopilotCli"].is_string());
 }
 
 #[test]
@@ -479,7 +479,7 @@ fn rejects_wrong_filenames_and_foreign_name_collisions() {
 #[test]
 fn retains_comments_inside_foreign_groups_after_a_removed_linked_group() {
     let source = r#"[
-      {"name":"old","vendor":"customendpoint","ccSwitchCopilotCli":"relay"},
+      {"name":"old","vendor":"customendpoint","oneBridgeCopilotCli":"relay"},
       {"name":"manual", /* user's credential */ "apiKey":"external-key","vendor":"customendpoint"},
     ]"#;
     let output = merged_source(Some(source.as_bytes()), &[])

@@ -1158,7 +1158,7 @@ mod tests {
         use std::process::{Command, Stdio};
 
         let distro = std::env::var("CC_SWITCH_WSL_DISTRO").expect("WSL distro");
-        let native_path = format!("/tmp/ccswitch8205-{}.db", std::process::id());
+        let native_path = format!("/tmp/onebridge8205-{}.db", std::process::id());
         let mut writer = Command::new("wsl.exe")
             .args(["--distribution", &distro, "--exec", "python3", "-u", "-c"])
             .arg(
