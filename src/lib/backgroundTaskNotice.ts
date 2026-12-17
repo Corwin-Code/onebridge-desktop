@@ -82,9 +82,10 @@ export function notifyBackgroundTaskFailed(
   if (task === "updateCheck") {
     toast.warning(i18n.t("backgroundTask.updateCheckFailed.title"), {
       ...common,
-      description: i18n.t("backgroundTask.updateCheckFailed.description", {
-        detail,
-      }),
+      // Do not expose transport diagnostics or distribution hostnames.
+      description: NETWORK_FAILURE.test(String(error))
+        ? i18n.t("backgroundTask.networkError")
+        : undefined,
       action: {
         label: i18n.t("backgroundTask.mute"),
         onClick: () => mute(task),

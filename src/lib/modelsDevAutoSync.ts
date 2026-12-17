@@ -83,11 +83,3 @@ export async function syncModelsDevPricing(
     throw error;
   }
 }
-
-let startupSync: Promise<ModelsDevSyncResult> | null = null;
-
-/** Run once per renderer and at most once per interval across WebView rebuilds. */
-export function syncModelsDevPricingOnStartup(): Promise<ModelsDevSyncResult> {
-  startupSync ??= syncModelsDevPricing();
-  return startupSync;
-}

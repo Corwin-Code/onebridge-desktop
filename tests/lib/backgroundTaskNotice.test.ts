@@ -45,6 +45,9 @@ describe("notifyBackgroundTaskFailed", () => {
       i18n.t("backgroundTask.updateCheckFailed.title"),
       i18n.t("backgroundTask.modelsDevSyncFailed.title"),
     ]);
+    expect(warning.mock.calls[0][1]?.description ?? "").not.toMatch(
+      /ccswitch|offline/i,
+    );
     // 连接层失败的原文换成一句话
     expect(lastOptions().description).toContain(
       i18n.t("backgroundTask.networkError"),

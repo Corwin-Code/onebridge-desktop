@@ -1,3 +1,4 @@
+pub(crate) mod workspace;
 use super::vault;
 use crate::services::sync_crypto;
 use serde::{Deserialize, Serialize};
@@ -222,7 +223,7 @@ fn patched(
         }
     }
 }
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub(super) struct Journal {
     pub(super) binding: String,
     path: PathBuf,
@@ -273,17 +274,24 @@ pub(super) fn install(
         provider.key,
         provider.model,
     )?;
+    workspace::archive(folder, tool, target, old.as_deref(), None, "connect", pass)?;
     let j = Journal {
         binding: provider.binding_id.into(),
         path: target.into(),
         original: old,
         installed: digest(&new),
     };
-    save(folder, tool, &j, pass)?;
     if contents(target)? != j.original {
         return Err("配置刚刚发生变化，已停止接管".into());
     }
-    private_write(target, &new)
+    save(folder, tool, &j, pass)?;
+    if let Err(err) = private_write(target, &new) {
+        if contents(target)? == j.original {
+            forget(folder, tool)?;
+        }
+        return Err(err);
+    }
+    Ok(())
 }
 // Preserve the journal until both local restoration and remote revocation have
 // succeeded. A retry after a crash recognizes the exact original bytes.
@@ -373,8 +381,7 @@ pub(super) fn local(tool: Tool) -> Value {
     let path = tool.path();
     let installed = installed
         || (tool == Tool::WorkBuddy
-            && (path.is_file()
-                || Path::new("/Applications/WorkBuddy.app").is_dir()
+            && (Path::new("/Applications/WorkBuddy.app").is_dir()
                 || std::env::var_os("LOCALAPPDATA").is_some_and(|base| {
                     PathBuf::from(base)
                         .join("Programs/WorkBuddy/WorkBuddy.exe")

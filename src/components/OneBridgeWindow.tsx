@@ -1,298 +1,230 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
-import { getCurrentWindow } from "@tauri-apps/api/window";
-import * as Dialog from "@radix-ui/react-dialog";
-import { X } from "lucide-react";
-import "./OneBridgeWindow.css";
-import i18n from "@/i18n";
-import { settingsApi } from "@/lib/api/settings";
-import { mcpApi } from "@/lib/api/mcp";
-import { providersApi } from "@/lib/api/providers";
-import { OneBridgeLogin } from "./OneBridgeLogin";
-import { Simple } from "./OneBridgeExperience";
-import App from "../App";
+import { useEffect, useRef, useState } from "react";
+import { getVersion } from "@tauri-apps/api/app";
 import {
-  currentCatalog,
-  refreshModels,
-  usePublicCatalog,
-} from "@/lib/onebridgeCatalog";
-
-const tools = ["claude_code", "codex_cli", "workbuddy"] as const;
-type Tool = (typeof tools)[number];
-type Local = Partial<Record<Tool, { managed: boolean }>> & {
-  origin?: string;
-  signed_in?: boolean;
-  requires_2fa?: boolean;
-};
-type Route = { tool: Tool; model: string };
-type Usage = {
-  tool: Tool;
-  model: string;
-  input_tokens?: number;
-  output_tokens?: number;
-  cache_read_tokens?: number;
-  charged_units?: string;
-};
-type Binding = { label?: string; tool: Tool; status: string };
-const call = <T,>(action: string, fields: object = {}) =>
-  invoke<T>("onebridge_action", { request: { action, ...fields } });
-type Panel = "auth" | "billing" | "devices" | "providers" | "extensions";
+  Blocks,
+  ChevronRight,
+  CircleHelp,
+  ExternalLink,
+  GitBranch,
+  Globe,
+  ShieldCheck,
+  Terminal,
+  User,
+  Wallet,
+} from "lucide-react";
+import { syncLanguageFromSettings } from "@/i18n";
+import { settingsApi } from "@/lib/api/settings";
+import { formatUnits, useDesktop, type Page } from "./OneBridgeExperience";
+import { Tools } from "./onebridge/Tools";
+import { Billing } from "./onebridge/Billing";
+import { Security } from "./onebridge/Security";
+import { Providers, Extensions } from "./onebridge/Professional";
+import { Dialogs } from "./onebridge/Dialogs";
+import "./OneBridgeWindow.css";
 
 export default function OneBridgeWindow() {
-  const frame = useRef<HTMLIFrameElement>(null);
-  const channel = useRef<MessagePort | null>(null);
-  const catalog = usePublicCatalog();
+  const d = useDesktop();
+  const { t, page, pro, signed, session } = d;
+  const [version, setVersion] = useState("");
+  const main = useRef<HTMLElement>(null);
   useEffect(() => {
-    if (catalog !== undefined) channel.current?.postMessage({ catalog });
-  }, [catalog]);
-  const busy = useRef(false);
-  const generation = useRef(0);
-  const [panel, setPanel] = useState<Panel | null>(null);
-  const [second, setSecond] = useState(false);
-  const [lang, setLang] = useState(
-    i18n.language.startsWith("en") ? "en" : "zh",
-  );
-  const reload = useCallback(async () => {
-    const version = ++generation.current;
-    const local = await call<Local>("local");
-    const [summary, bindings, providers, mcp] = await Promise.all([
-      local.signed_in
-        ? call<{
-            available_units: string;
-            recent_usage: Usage[];
-          }>("summary")
-        : undefined,
-      local.signed_in ? call<{ items: Binding[] }>("bindings") : undefined,
-      Promise.all(
-        (["claude", "codex"] as const).map(async (tool) =>
-          Object.values(
-            await providersApi
-              .getAll(tool)
-              .catch(
-                () => ({}) as Awaited<ReturnType<typeof providersApi.getAll>>,
-              ),
-          ).map((p) => ({
-            name: p.name,
-            tool,
-          })),
-        ),
-      ),
-      mcpApi.getAllServers().catch(() => ({})),
-    ]);
-    if (version !== generation.current) return;
-    setSecond(Boolean(local.requires_2fa));
-    channel.current?.postMessage({
-      snapshot: {
-        local: Object.fromEntries(
-          tools.map((t) => [t, { managed: local[t]?.managed === true }]),
-        ),
-        origin: local.origin,
-        available: summary?.available_units,
-        recent: summary?.recent_usage ?? [],
-        bindings:
-          bindings?.items.map(({ label, tool, status }) => ({
-            label,
-            tool,
-            status,
-          })) ?? [],
-        providers: providers.flat(),
-        extensions: Object.keys(mcp),
-      },
-    });
+    void getVersion()
+      .then(setVersion)
+      .catch(() => {});
   }, []);
-  useEffect(
-    () => () => {
-      generation.current++;
-      channel.current?.close();
-    },
-    [],
-  );
-  const notify = (message: string) =>
-    channel.current?.postMessage({ notice: message });
-  function loaded() {
-    channel.current?.close();
-    const ports = new MessageChannel();
-    channel.current = ports.port1;
-    ports.port1.onmessage = async ({ data }) => {
-      try {
-        if (data.name === "drag")
-          return await getCurrentWindow().startDragging();
-        if (data.name === "maximize")
-          return await getCurrentWindow().toggleMaximize();
-        if (data.name === "minimize")
-          return await getCurrentWindow().minimize();
-        if (data.name === "close") return await getCurrentWindow().close();
-        if (data.name === "refreshModels") {
-          await refreshModels();
-          return;
-        }
-        if (data.name === "support") {
-          await settingsApi.openExternal(
-            "https://onebridge.site/pricing?chat=1",
-          );
-          return;
-        }
-        if (data.name === "ready") {
-          if (currentCatalog() !== undefined)
-            ports.port1.postMessage({ catalog: currentCatalog() });
-          await reload();
-          return;
-        }
-        if (
-          data.name === "preference" &&
-          ["zh", "en"].includes(data.fields?.value) &&
-          data.fields.key === "lang"
-        ) {
-          setLang(data.fields.value);
-          await i18n.changeLanguage(data.fields.value);
-          return;
-        }
-        if (data.name === "web") {
-          await settingsApi.openExternal(
-            "https://api.onebridge.site/dashboard",
-          );
-          return;
-        }
-        if (
-          ["auth", "billing", "devices", "providers", "extensions"].includes(
-            data.name,
-          )
-        ) {
-          const local = await call<Local>("local");
-          if (
-            data.name === "auth" ||
-            (!local.signed_in && ["devices", "billing"].includes(data.name))
-          ) {
-            setSecond(Boolean(local.requires_2fa));
-            setPanel("auth");
-          } else {
-            setPanel(data.name);
-          }
-          return;
-        }
-        if (data.name !== "connect" || busy.current) return;
-        busy.current = true;
-        try {
-          const local = await call<Local>("local");
-          if (!local.signed_in) {
-            setSecond(Boolean(local.requires_2fa));
-            setPanel("auth");
-            return;
-          }
-          const { routes } = await call<{ routes: Route[] }>("profile");
-          const results: string[] = [];
-          for (const tool of tools) {
-            if (local[tool]?.managed) continue;
-            const selected = data.fields?.models?.[tool];
-            const available = currentCatalog()?.items.some(
-              (m) => m.model_id === selected && m.tools.includes(tool),
-            );
-            const route =
-              available &&
-              routes.find((r) => r.tool === tool && r.model === selected);
-            if (!selected) continue;
-            if (!route) {
-              void refreshModels();
-              results.push(tool + " · " + i18n.t("onebridge.noRoute"));
-              continue;
-            }
-            try {
-              await call("takeover", {
-                tool,
-                model: route.model,
-                expected: null,
-              });
-              results.push(
-                tool +
-                  " · " +
-                  i18n.t(
-                    tool === "codex_cli"
-                      ? "onebridge.restartCodex"
-                      : "onebridge.installed",
-                  ),
-              );
-            } catch (e) {
-              void refreshModels();
-              results.push(tool + " · " + String(e));
-            }
-          }
-          if (results.length) notify(results.join(" · "));
-          await reload();
-        } finally {
-          busy.current = false;
-        }
-      } catch (e) {
-        notify(String(e));
-      }
-    };
-    ports.port1.start();
-    frame.current?.contentWindow?.postMessage(
-      "onebridge-window",
-      location.origin,
-      [ports.port2],
+  useEffect(() => {
+    if (main.current) main.current.scrollTop = 0;
+  }, [page]);
+  const balance = session.summary?.available_units;
+  const low = balance !== undefined && BigInt(balance) < 100000000n;
+  const email = d.local?.email;
+  const initials = (
+    email
+      ?.split("@")[0]
+      .split(/[._-]/)
+      .map((p) => p[0])
+      .join("")
+      .slice(0, 2) ?? ""
+  ).toUpperCase();
+  function nav(id: Page, Icon: typeof Terminal, title: string) {
+    return (
+      <button
+        key={id}
+        className="v-nav"
+        aria-current={page === id ? "page" : undefined}
+        aria-label={title}
+        title={title}
+        onClick={() => d.navigate(id)}
+      >
+        <Icon size={16} />
+        <span>{title}</span>
+        {id === "tools" && (
+          <b className={"v-pill " + (d.count ? "positive" : "")}>{d.count}/3</b>
+        )}
+      </button>
     );
   }
-  function close() {
-    setPanel(null);
-    void reload().catch((e) => notify(String(e)));
-  }
+  const caption =
+    t("精确可用余额", "Available balance") + " " + formatUnits(balance);
   return (
-    <div className="ob-window">
-      <iframe
-        ref={frame}
-        onLoad={loaded}
-        title="OneBridge Desktop"
-        src="./window/index.html"
-      />
-      {panel && (
-        <Dialog.Root
-          open
-          onOpenChange={(open) => {
-            if (!open) close();
-          }}
+    <div className="ob-v3 v-shell">
+      <header className="v-top" data-tauri-drag-region>
+        <div className="v-logo" data-tauri-drag-region>
+          <img src="./window/brand.svg" width="24" height="24" alt="" />
+          <strong>OneBridge</strong>
+          {version && <span>v{version}</span>}
+        </div>
+        <div
+          className="v-segments v-mode"
+          role="group"
+          aria-label={t("显示模式", "Mode")}
         >
-          <Dialog.Portal>
-            <Dialog.Overlay className="ob-overlay" />
-            <Dialog.Content
-              className={panel === "auth" ? "ob-dialog ob-auth" : "ob-dialog"}
-              aria-describedby={undefined}
-              onOpenAutoFocus={(event) => {
-                if (panel !== "auth") return;
-                const input = (event.target as HTMLElement).querySelector(
-                  "input",
-                );
-                if (input) {
-                  event.preventDefault();
-                  input.focus();
-                }
-              }}
+          <button aria-pressed={!pro} onClick={() => d.setPro(false)}>
+            {t("简洁版", "Simple")}
+          </button>
+          <button aria-pressed={pro} onClick={() => d.setPro(true)}>
+            {t("专业版", "Pro")}
+          </button>
+        </div>
+        <div className="v-account">
+          <button
+            className="v-btn plain"
+            title={t("帮助", "Help")}
+            aria-label={t("帮助", "Help")}
+            onClick={() => d.open({ kind: "help" })}
+          >
+            <CircleHelp />
+            <span>{t("帮助", "Help")}</span>
+          </button>
+          <button
+            className="v-btn plain"
+            title={t("切换语言", "Language")}
+            aria-label={t("切换语言", "Language")}
+            onClick={() =>
+              void d.run(async () => {
+                const language = t("en", "zh") as "en" | "zh";
+                const settings = await settingsApi.get();
+                await settingsApi.save({ ...settings, language });
+                await syncLanguageFromSettings(language);
+              })
+            }
+          >
+            <Globe />
+            <span>{t("简体中文", "English")}</span>
+          </button>
+          {signed ? (
+            <>
+              <button
+                className={"v-btn v-balance " + (low ? "low" : "")}
+                title={caption}
+                data-tip={caption}
+                onClick={() => d.navigate("billing")}
+              >
+                <span>{t("余额", "Balance")}</span>
+                <strong>{formatUnits(balance, "balance")}</strong>
+                {low && <b>{t("偏低", "Low")}</b>}
+              </button>
+              <button
+                className="v-avatar"
+                title={email || t("我的账户", "My account")}
+                aria-label={t("我的账户", "My account")}
+                onClick={() => d.open({ kind: "account" })}
+              >
+                {initials || <User size={15} />}
+              </button>
+            </>
+          ) : (
+            <button
+              className="v-btn dark"
+              onClick={() => d.open({ kind: "login" })}
             >
-              <div className="ob-dialog-heading">
-                <Dialog.Title>
-                  <img src="./window/brand.svg" width={26} height={26} alt="" />
-                  {panel === "auth"
-                    ? lang === "en"
-                      ? "Sign in to OneBridge"
-                      : "登录 OneBridge"
-                    : "OneBridge"}
-                </Dialog.Title>
-                <Dialog.Close
-                  className="ob-close"
-                  aria-label={lang === "en" ? "Close" : "关闭"}
-                >
-                  <X aria-hidden="true" size={19} />
-                </Dialog.Close>
+              <User />
+              {t("登录", "Sign in")}
+            </button>
+          )}
+        </div>
+      </header>
+      <div className="v-body">
+        <aside>
+          <nav aria-label={t("主导航", "Navigation")}>
+            <div className="v-section">{t("核心工作台", "Workspace")}</div>
+            {nav("tools", Terminal, t("我的工具", "My tools"))}
+            {nav("billing", Wallet, t("余额与价目", "Balance & prices"))}
+            {nav(
+              "security",
+              ShieldCheck,
+              t("设备与安全", "Devices & security"),
+            )}
+            {pro && (
+              <>
+                <div className="v-section pro">
+                  {t("专业配置", "Advanced")}
+                  <b>PRO</b>
+                </div>
+                {nav(
+                  "providers",
+                  GitBranch,
+                  t("线路与自备 Key", "Routes & keys"),
+                )}
+                {nav("extensions", Blocks, t("MCP 与提示词", "MCP & prompts"))}
+              </>
+            )}
+          </nav>
+          <footer>
+            <button
+              className="v-btn plain"
+              title={t("系统钥匙串", "System keychain")}
+              onClick={() => d.navigate("security")}
+            >
+              <i
+                className={
+                  "v-dot " +
+                  (signed && d.local?.keychain !== false ? "ready" : "")
+                }
+              />
+              <span>
+                {t("系统钥匙串", "Keychain")} ·{" "}
+                {d.local?.keychain === false
+                  ? t("不可用", "Unavailable")
+                  : signed
+                    ? t("已就绪", "Ready")
+                    : t("未绑定", "Unbound")}
+              </span>
+              <ChevronRight />
+            </button>
+            <button
+              className="v-btn"
+              title={t("打开网页控制台", "Open web console")}
+              onClick={() => void d.web()}
+            >
+              <ExternalLink />
+              <span>{t("打开网页控制台", "Open web console")}</span>
+            </button>
+          </footer>
+        </aside>
+        <main ref={main} aria-label={t("主工作区", "Workspace")}>
+          <div className="v-content">
+            {d.error && (
+              <div role="alert" className="v-warning">
+                {d.error}
+                <button className="v-link" onClick={() => void d.refresh()}>
+                  {t("重试", "Retry")}
+                </button>
               </div>
-              {panel === "auth" ? (
-                <OneBridgeLogin requiresSecondFactor={second} onLogin={close} />
-              ) : panel === "providers" || panel === "extensions" ? (
-                <App />
-              ) : (
-                <Simple onPro={() => setPanel("providers")} />
-              )}
-            </Dialog.Content>
-          </Dialog.Portal>
-        </Dialog.Root>
+            )}
+            {page === "tools" && <Tools d={d} />}
+            {page === "billing" && <Billing d={d} />}
+            {page === "security" && <Security d={d} />}
+            {page === "providers" && <Providers d={d} />}
+            {page === "extensions" && <Extensions d={d} />}
+          </div>
+        </main>
+      </div>
+      <Dialogs d={d} />
+      {d.message && !d.modal && (
+        <div className="v-toast" role="status">
+          {d.message}
+        </div>
       )}
     </div>
   );

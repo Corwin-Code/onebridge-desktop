@@ -1,6 +1,6 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
-import OneBridgeExperience from "./components/OneBridgeWindow";
+import OneBridgeWindow from "./components/OneBridgeWindow";
 import { DatabaseUpgrade } from "./components/DatabaseUpgrade";
 import { UpdateProvider } from "./contexts/UpdateContext";
 import "./index.css";
@@ -22,15 +22,15 @@ import {
   installGlobalErrorHandlers,
   reportFrontendError,
 } from "./lib/frontendLogger";
-import {
-  MODELS_DEV_SYNC_CONFIG_QUERY_KEY,
-  syncModelsDevPricingOnStartup,
-} from "./lib/modelsDevAutoSync";
-import { notifyBackgroundTaskFailed } from "@/lib/backgroundTaskNotice";
 import { initializeWindowActivity } from "@/lib/windowActivity";
 import { initializeInputModality } from "@/lib/inputModality";
 import { initializeInterfacePrefs } from "@/lib/interfacePrefs";
 import { disableContextMenu } from "@/lib/disableContextMenu";
+
+// Unsigned builds do not register the native updater plugin.
+const DesktopUpdates = import.meta.env.ONEBRIDGE_UPDATER_ENABLED
+  ? UpdateProvider
+  : React.Fragment;
 
 installGlobalErrorHandlers();
 disableContextMenu();
@@ -112,7 +112,7 @@ async function bootstrap() {
       ReactDOM.createRoot(document.getElementById("root")!).render(
         <React.StrictMode>
           <FrontendErrorBoundary>
-            <ThemeProvider defaultTheme="system">
+            <ThemeProvider defaultTheme="light" storageKey="onebridge.v3.light">
               <DatabaseUpgrade payload={initError} />
               <Toaster />
             </ThemeProvider>
@@ -145,42 +145,22 @@ async function bootstrap() {
     <React.StrictMode>
       <FrontendErrorBoundary>
         <QueryClientProvider client={queryClient}>
-          <ThemeProvider defaultTheme="system">
-            <UpdateProvider>
+          <ThemeProvider defaultTheme="light" storageKey="onebridge.v3.light">
+            <DesktopUpdates>
               {/* 系统开了「减少动态效果」时，framer-motion 的位移动画一律跳过 */}
               <MotionConfig reducedMotion="user">
                 {/* 全局悬停提示：移上去立即出现（HoverTip） */}
                 <TooltipProvider delayDuration={0} skipDelayDuration={0}>
-                  <OneBridgeExperience />
+                  <OneBridgeWindow />
                 </TooltipProvider>
               </MotionConfig>
               <Toaster />
-            </UpdateProvider>
+            </DesktopUpdates>
           </ThemeProvider>
         </QueryClientProvider>
       </FrontendErrorBoundary>
     </React.StrictMode>,
   );
-
-  void syncModelsDevPricingOnStartup()
-    .then((result) => {
-      if (!result.skipped) {
-        return Promise.all([
-          queryClient.invalidateQueries({ queryKey: ["usage"] }),
-          queryClient.invalidateQueries({
-            queryKey: MODELS_DEV_SYNC_CONFIG_QUERY_KEY,
-          }),
-        ]);
-      }
-    })
-    .catch((error) => {
-      // 离线或 models.dev 暂时不可用不应阻塞应用启动，但要说清楚是哪个请求失败了。
-      reportFrontendError("models_dev_startup_sync", error);
-      notifyBackgroundTaskFailed("modelsDevSync", error);
-      void queryClient.invalidateQueries({
-        queryKey: MODELS_DEV_SYNC_CONFIG_QUERY_KEY,
-      });
-    });
 }
 
 void bootstrap();

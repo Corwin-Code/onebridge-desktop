@@ -1,191 +1,144 @@
-import { ThemeProvider } from "@/components/theme-provider";
-import { syncLanguageFromSettings } from "@/i18n";
-import {
-  act,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import OneBridgeExperience, {
+import {
   formatUnits,
+  tools,
+  useDesktop,
 } from "@/components/OneBridgeExperience";
-const calls = vi.hoisted(() => ({ invoke: vi.fn() }));
-vi.mock("@tauri-apps/api/core", () => ({ invoke: calls.invoke }));
-vi.mock("@/App", () => ({ default: () => <h1>Professional providers</h1> }));
-vi.mock("@/lib/api/settings", () => ({
-  settingsApi: { openExternal: vi.fn() },
+import { syncLanguageFromSettings } from "@/i18n";
+
+const { invoke, refreshModels } = vi.hoisted(() => ({
+  invoke: vi.fn(),
+  refreshModels: vi.fn(),
+}));
+vi.mock("@tauri-apps/api/core", () => ({ invoke }));
+vi.mock("@/lib/windowActivity", () => ({
+  subscribeWindowFocus: () => () => {},
+}));
+vi.mock("@/lib/onebridgeCatalog", () => ({
+  usePublicCatalog: () => ({
+    items: [
+      { model_id: "a", tools: ["claude_code"] },
+      { model_id: "b", tools: ["workbuddy", "codex_cli"] },
+    ],
+  }),
+  refreshModels,
 }));
 beforeEach(async () => {
-  await syncLanguageFromSettings("zh");
   localStorage.clear();
-  calls.invoke.mockReset();
-  calls.invoke.mockResolvedValue({
-    configured: false,
-    signed_in: false,
-    claude_code: {},
-    codex_cli: {},
-  });
+  vi.clearAllMocks();
+  await syncLanguageFromSettings("zh");
 });
-describe("OneBridge experience", () => {
-  it("starts simple, switches to the upstream app and remembers the selected mode", async () => {
-    const view = render(
-      <ThemeProvider>
-        <OneBridgeExperience />
-      </ThemeProvider>,
-    );
-    await screen.findByText("Claude Code");
-    expect(screen.getByText("Codex（CLI / 桌面端通用）")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "专业版" }));
-    expect(screen.getByText("Professional providers")).toBeTruthy();
-    expect(localStorage.getItem("onebridge.experienceMode")).toBe(
-      "professional",
-    );
-    view.unmount();
-    render(
-      <ThemeProvider>
-        <OneBridgeExperience />
-      </ThemeProvider>,
-    );
-    fireEvent.click(screen.getByRole("button", { name: "简洁版" }));
-    await waitFor(() =>
-      expect(localStorage.getItem("onebridge.experienceMode")).toBe("simple"),
-    );
+describe("OneBridge desktop", () => {
+  it("uses integer arithmetic for the exact value, fixed balance and tiny debits", () => {
+    expect(formatUnits()).toBe("—");
+    expect(formatUnits("0")).toBe("¥0.00");
+    expect(formatUnits("199400480")).toBe("¥1.9940048");
+    expect(formatUnits("199400480", "balance")).toBe("¥1.99");
+    expect(formatUnits("199500000", "balance")).toBe("¥2.00");
+    expect(formatUnits("8640000000", "balance")).toBe("¥86.40");
+    expect(formatUnits("9007199254740993")).toBe("¥90071992.54740993");
+    expect(formatUnits("15456", "micro")).toBe("¥0.0002");
+    expect(formatUnits("1", "micro")).toBe("< ¥0.0001");
+    expect(formatUnits("1000000", "micro")).toBe("¥0.01");
   });
-  it("keeps the three appearance choices independent of tool configuration and mode", async () => {
-    const media = Object.assign(new EventTarget(), {
-      matches: false,
-    });
-    media.matches = false;
-    const original = window.matchMedia;
-    window.matchMedia = () => media as unknown as MediaQueryList;
-    try {
-      render(
-        <ThemeProvider>
-          <OneBridgeExperience />
-        </ThemeProvider>,
-      );
-      const dark = await screen.findByRole("button", { name: "深色" });
-      expect(
-        screen
-          .getByRole("button", { name: "跟随系统" })
-          .getAttribute("aria-pressed"),
-      ).toBe("true");
-      fireEvent.click(dark);
-      expect(localStorage.getItem("onebridge.themeMode")).toBe("dark");
-      expect(document.documentElement.classList.contains("dark")).toBe(true);
-      fireEvent.click(screen.getByRole("button", { name: "浅色" }));
-      media.matches = true;
-      act(() => {
-        media.dispatchEvent(new Event("change"));
-      });
-      expect(document.documentElement.classList.contains("light")).toBe(true);
-      fireEvent.click(screen.getByRole("button", { name: "跟随系统" }));
-      expect(document.documentElement.classList.contains("dark")).toBe(true);
-      media.matches = false;
-      act(() => {
-        media.dispatchEvent(new Event("change"));
-      });
-      expect(document.documentElement.classList.contains("light")).toBe(true);
-      expect(localStorage.getItem("onebridge.experienceMode")).toBeNull();
-      expect(
-        calls.invoke.mock.calls.filter(
-          ([cmd, args]) =>
-            cmd === "onebridge_action" &&
-            !["local", "catalog", "watch_catalog"].includes(
-              args.request.action,
-            ),
-        ),
-      ).toEqual([]);
-    } finally {
-      window.matchMedia = original;
-    }
-  });
-  it("connects tools independently, keeps successful changes, and retries only the other tool", async () => {
-    const managed = { claude_code: false, codex_cli: false };
-    const invoked: string[] = [];
-    let blocked = true;
-    calls.invoke.mockImplementation(async (cmd, args) => {
-      if (cmd !== "onebridge_action") return;
-      const req = args.request;
-      switch (req.action) {
+  it("keeps completed tools, retries only failed tools and updates existing bindings without rotation", async () => {
+    const done = new Set<string>();
+    let fail = true;
+    const ops: object[] = [];
+    invoke.mockImplementation(async (_, { request: r }) => {
+      switch (r.action) {
         case "local":
           return {
-            configured: true,
             signed_in: true,
             ...Object.fromEntries(
-              Object.entries(managed).map(([tool, value]) => [
-                tool,
-                { installed: false, managed: value },
-              ]),
+              tools.map((k) => [k, { managed: done.has(k) }]),
             ),
           };
-        case "catalog":
+        case "workspace":
+          return { installation: "local" };
+        case "bindings":
           return {
-            etag: '"1"',
-            catalog: {
-              currency: "CNY",
-              per_tokens: 1000000,
-              catalog_version: 1,
-              items: [
-                {
-                  model_id: "fixture",
-                  display_name: "Example",
-                  tools: Object.keys(managed),
-                  input_price_cny: "1.25",
-                  cache_read_price_cny: "0.10",
-                  output_price_cny: "2.25",
-                },
-              ],
-            },
-          };
-        case "watch_catalog":
-          return new Promise(() => {});
-        case "profile":
-          return {
-            capabilities: [],
-            topup_products: [],
-            routes: Object.keys(managed).map((tool) => ({
+            items: [...done].map((tool) => ({
+              installation_id: "local",
               tool,
-              model: "fixture",
-              tariff_version: "v1",
+              binding_id: tool,
+              status: "active",
             })),
           };
         case "summary":
-          return { recent_usage: [] };
-        case "bindings":
-          return { items: [] };
+          return { available_units: "100000000" };
+        case "profile":
+          return {
+            routes: tools.map((tool) => ({
+              tool,
+              model: tool === "claude_code" ? "a" : "b",
+            })),
+          };
+        case "environment":
+          return {};
         case "takeover":
-          invoked.push(req.tool);
-          expect(req.expected).toBeNull();
-          if (req.tool === "codex_cli" && blocked)
-            throw new Error("config_conflict");
-          managed[req.tool as keyof typeof managed] = true;
-          return;
+          ops.push(r);
+          if (fail && r.tool === "codex_cli") throw Error("secret diagnostic");
+          done.add(r.tool);
+          break;
+        case "update_model":
+          ops.push(r);
+          break;
         default:
-          throw new Error("unexpected action");
+          throw Error("unexpected " + r.action);
       }
     });
-    render(
-      <ThemeProvider>
-        <OneBridgeExperience />
-      </ThemeProvider>,
+    const { result } = renderHook(useDesktop);
+    await waitFor(() => expect(result.current.signed).toBe(true));
+    const connect = () =>
+      act(async () => {
+        await result.current.connect([...tools]);
+      });
+    await connect();
+    expect(result.current.count).toBe(2);
+    expect(result.current.message).not.toContain("secret diagnostic");
+    expect(ops).toEqual(
+      tools.map((tool) => ({
+        action: "takeover",
+        tool,
+        model: tool === "claude_code" ? "a" : "b",
+        expected: null,
+      })),
     );
-    const all = await screen.findByRole("button", { name: "一键接通全部工具" });
-    await waitFor(() => expect(all).toBeEnabled());
-    fireEvent.click(all);
-    await screen.findByText(/config_conflict/);
-    await screen.findByText("已接管");
-    blocked = false;
-    fireEvent.click(all);
-    await screen.findByText("重启 Codex 生效");
-    expect(invoked).toEqual(["claude_code", "codex_cli", "codex_cli"]);
+    fail = false;
+    await connect();
+    expect(ops).toHaveLength(4);
+    expect(ops[3]).toEqual(ops[1]);
+    expect(result.current.count).toBe(3);
+    await connect();
+    expect(ops.slice(4)).toEqual(
+      tools.map((tool) => ({
+        action: "update_model",
+        tool,
+        model: tool === "claude_code" ? "a" : "b",
+        expected: tool,
+      })),
+    );
   });
-  it("distinguishes zero, unknown and exact eight-place units", () => {
-    expect(formatUnits("0")).toBe("¥0.00");
-    expect(formatUnits()).toBe("未知");
-    expect(formatUnits("10000000000")).toBe("¥100.00");
-    expect(formatUnits("9007199254740993")).toBe("¥90071992.54740993");
+  it("requires sign-in before a new binding and never submits a retired selection", async () => {
+    invoke.mockImplementation(async (_, { request: r }) =>
+      r.action === "local" ? { signed_in: false } : {},
+    );
+    const { result } = renderHook(useDesktop);
+    await waitFor(() => expect(result.current.local).toBeTruthy());
+    await act(async () => {
+      await result.current.connect(["workbuddy"]);
+    });
+    expect(result.current.modal).toEqual({
+      kind: "login",
+      connect: ["workbuddy"],
+    });
+    await expect(
+      result.current.write("workbuddy", "retired"),
+    ).rejects.toThrow();
+    expect(
+      invoke.mock.calls.some((c) => c[1].request.action === "takeover"),
+    ).toBe(false);
   });
 });
