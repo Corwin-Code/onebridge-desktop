@@ -9,13 +9,11 @@ import {
   Layers,
   Stethoscope,
   Wallet,
-  X,
   type LucideIcon,
 } from "lucide-react";
-import { settingsApi } from "@/lib/api/settings";
 import { tools, type Desktop } from "../OneBridgeExperience";
 
-type Kind = "balance" | "models" | "doctor" | "update";
+type Kind = "balance" | "models" | "doctor";
 type Notice = {
   kind: Kind;
   revision: number;
@@ -42,7 +40,6 @@ function readFlags(key: string): Flags {
 export function GatewayAndInbox({ d }: { d: Desktop }) {
   const { t, catalog, signed, session, modal } = d;
   const [open, toggle] = useState(false);
-  const [manual, setManual] = useState(0);
   const key =
     (signed && d.local?.email
       ? "onebridge.user." + d.local.email.toLowerCase()
@@ -97,13 +94,6 @@ export function GatewayAndInbox({ d }: { d: Desktop }) {
     }
   }, [key, flags]);
 
-  function releases() {
-    toggle(false);
-    void d.run(async () => {
-      await settingsApi.checkUpdates();
-      setManual(Date.now());
-    });
-  }
   const notices: Notice[] = [];
   if (low)
     notices.push({
@@ -144,20 +134,6 @@ export function GatewayAndInbox({ d }: { d: Desktop }) {
       action: t("查看价目", "See prices"),
       run: () => d.navigate("models"),
     });
-  if (manual)
-    notices.unshift({
-      kind: "update",
-      revision: manual,
-      icon: ArrowUpRight,
-      title: t("已打开发布页", "Releases opened"),
-      body: t(
-        "可在发布页查看更新说明并手动下载。",
-        "See release notes and download updates manually.",
-      ),
-      action: t("查看发布页", "View releases"),
-      run: releases,
-    });
-
   const status = (n: Notice) =>
     flags[n.kind]?.revision === n.revision ? flags[n.kind]?.state : undefined;
   const visible = notices.filter((n) => status(n) !== "cleared");
@@ -206,12 +182,6 @@ export function GatewayAndInbox({ d }: { d: Desktop }) {
               >
                 {t("清空", "Clear")}
               </button>
-              <Popover.Close
-                className="v-close"
-                aria-label={t("关闭", "Close")}
-              >
-                <X size={15} />
-              </Popover.Close>
             </div>
             <div className="ob-inbox-list">
               {visible.map((n) => (
@@ -241,12 +211,6 @@ export function GatewayAndInbox({ d }: { d: Desktop }) {
                   {t("暂无通知", "No notifications")}
                 </p>
               )}
-            </div>
-            <div className="ob-inbox-foot">
-              <button className="v-link" disabled={d.busy} onClick={releases}>
-                {t("手动检查更新", "Check for updates")}
-                <ArrowUpRight size={13} />
-              </button>
             </div>
           </Popover.Content>
         </Popover.Portal>

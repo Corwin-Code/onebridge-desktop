@@ -428,10 +428,14 @@
   min-height: 0;
   scrollbar-gutter: stable both-edges;
 }
-.ob-consult {
+.ob-floating {
   position: absolute;
   bottom: 14px;
   right: 20px;
+  display: flex;
+  z-index: 8;
+}
+.ob-consult {
   background: var(--card);
   border: 1px solid var(--line);
   border-radius: 999px;
@@ -1018,8 +1022,7 @@
 .ob-actions,
 .ob-bell,
 .ob-gateway,
-.ob-inbox-head,
-.ob-inbox-foot {
+.ob-inbox-head {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -1078,7 +1081,7 @@
 }
 .ob-inbox-head {
   gap: 12px;
-  padding: 12px 11px 12px 17px;
+  padding: 12px 17px;
   border-bottom: 1px solid var(--line);
 }
 .ob-inbox-head h2 {
@@ -1088,11 +1091,6 @@
 .ob-inbox-head .v-link {
   font-size: 11px;
   gap: 4px;
-}
-.ob-inbox-head .v-close {
-  position: static;
-  width: 23px;
-  height: 23px;
 }
 .ob-inbox-list {
   overflow-y: auto;
@@ -1135,14 +1133,6 @@
   justify-items: center;
   gap: 10px;
   padding: 35px 0;
-}
-.ob-inbox-foot {
-  padding: 12px 17px;
-  border-top: 1px solid var(--line);
-  background: var(--paper);
-}
-.ob-inbox-foot .v-link {
-  color: var(--dim);
 }
 @media (max-width: 500px) {
   .ob-actions {
@@ -1350,7 +1340,7 @@
   .ob-workspace {
     padding-bottom: 50px;
   }
-  .ob-consult {
+  .ob-floating {
     right: 12px;
     bottom: 10px;
   }

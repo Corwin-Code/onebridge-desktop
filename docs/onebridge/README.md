@@ -72,7 +72,7 @@ gh pr checks "$sync_branch" --repo Corwin-Code/onebridge-desktop --required --wa
 
 [快捷指令](../../src/components/onebridge/Commands.tsx) 和[菜单栏](../../src/components/onebridge/Widget.tsx) 共用主窗口的模型选择逻辑。未接通时仅改变选择，已接通时更新本机配置。菜单栏只接收展示余额、工具与可选模型、外观和忙碌状态。打开时由主窗口刷新账户，鼠标悬停不会读取第三方额度。系统级快捷键由[原生入口](../../src-tauri/src/onebridge/shell.rs) 管理，注册冲突时保留原绑定，关闭时注销。昵称与头像按本机登录邮箱保存，账户余额保留两位小数，悬停时显示六位。[设置面板](../../src/components/onebridge/Security.tsx) 中的登录启动选项以系统读回为准。
 
-[通知中心](../../src/components/onebridge/Notifications.tsx) 记录低余额、目录同步、环境诊断和手动进入发布页的事件。已读及清空标记按账户保存在本机，模型目录变化后可再次通知。登录后刷新连接使用设备诊断接口，未登录时使用公开目录条件请求。没有新增轮询。菜单栏主面板在 macOS 上宽 244 个逻辑像素。
+[通知中心](../../src/components/onebridge/Notifications.tsx) 记录低余额、目录同步和环境诊断事件。点击外部、再次点击铃铛或按 Esc 可收起面板。手动检查更新仅在「设置 → 桌面应用」中打开固定发布页，不触发自动检查或生成更新通知。已读及清空标记按账户保存在本机，模型目录变化后可再次通知。登录后刷新连接使用设备诊断接口，未登录时使用公开目录条件请求。没有新增轮询。菜单栏主面板在 macOS 上宽 244 个逻辑像素。
 
 [头像](../../src/components/onebridge/Avatar.tsx) 只在本机解码 PNG、JPEG 与 WebP。居中裁切到 256 × 256 后按账户保存，不上传原图。三个[单色工具图标](../../src/components/onebridge/ToolIcon.tsx) 来自 [LobeHub Icons](https://github.com/lobehub/lobe-icons) 6.21.0，保留 MIT 许可，随应用构建。
 

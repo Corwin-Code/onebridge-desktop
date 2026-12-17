@@ -64,7 +64,6 @@ export function useCommands(d: Desktop) {
       ) {
         e.preventDefault();
         current.current.open(null);
-        current.current.notify("");
         return;
       }
       if (commandKey(e, current.current.prefs.shortcut)) {

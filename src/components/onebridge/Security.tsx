@@ -1,9 +1,11 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { settingsApi } from "@/lib/api/settings";
 import { AvatarEditor } from "./Avatar";
 import { invoke } from "@tauri-apps/api/core";
 import * as Select from "@radix-ui/react-select";
 import { shortcuts, keyText, shell } from "./Preferences";
 import {
+  ArrowUpRight,
   UserRound,
   Monitor,
   History,
@@ -449,6 +451,16 @@ function AppSettings({ d }: { d: Desktop }) {
           )}
         </p>
       )}
+      <Field label={t("应用更新", "App updates")}>
+        <button
+          className="v-link"
+          disabled={d.busy}
+          onClick={() => void d.run(() => settingsApi.checkUpdates())}
+        >
+          {t("手动检查更新", "Check for updates")}
+          <ArrowUpRight size={13} />
+        </button>
+      </Field>
     </>
   );
 }

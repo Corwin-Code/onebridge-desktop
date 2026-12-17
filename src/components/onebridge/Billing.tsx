@@ -211,19 +211,22 @@ function Trend({ d }: { d: Desktop }) {
         </p>
       ) : daily?.length ? (
         <div className="ob-chart">
-          {daily.map(({ day, spent_units: raw }) => (
-            <div
-              key={day}
-              data-tip={formatUnits(raw, "precision")}
-              title={day + " · " + formatUnits(raw, "precision")}
-              tabIndex={0}
-            >
-              <div>
-                <i style={{ height: (Number(raw) / peak) * 100 + "%" }} />
+          {daily.map(({ day, spent_units: raw }) => {
+            const amount = formatUnits(raw, "micro");
+            return (
+              <div
+                key={day}
+                data-tip={amount}
+                title={day + " · " + amount}
+                tabIndex={0}
+              >
+                <div>
+                  <i style={{ height: (Number(raw) / peak) * 100 + "%" }} />
+                </div>
+                <small>{day.slice(5).replace("-", "/")}</small>
               </div>
-              <small>{day.slice(5).replace("-", "/")}</small>
-            </div>
-          ))}
+            );
+          })}
         </div>
       ) : (
         <div className="v-empty">

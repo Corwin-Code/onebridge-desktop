@@ -412,18 +412,27 @@ export default function OneBridgeWindow() {
               {page === "billing" && <Billing d={d} />}
             </div>
           </main>
-          <button className="ob-consult" onClick={() => void d.web(supportUrl)}>
-            <MessageCircle size={15} />
-            {t("在线咨询", "Contact support")}
-          </button>
+          <div className="ob-floating">
+            {!d.modal && d.messages.length > 0 && (
+              <div className="ob-toasts" role="log" aria-live="polite">
+                {d.messages.map(({ id, text }) => (
+                  <div className="v-toast" key={id}>
+                    {text}
+                  </div>
+                ))}
+              </div>
+            )}
+            <button
+              className="ob-consult"
+              onClick={() => void d.web(supportUrl)}
+            >
+              <MessageCircle size={15} />
+              {t("在线咨询", "Contact support")}
+            </button>
+          </div>
         </div>
       </div>
       <Dialogs d={d} />
-      {d.message && !d.modal && (
-        <div className="v-toast" role="status">
-          {d.message}
-        </div>
-      )}
     </div>
   );
 }

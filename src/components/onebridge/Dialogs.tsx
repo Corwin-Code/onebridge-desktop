@@ -209,7 +209,6 @@ export function Dialogs({ d }: { d: Desktop }) {
   const close = () => {
     if (!d.busy) {
       d.open(m.kind === "widget" ? { kind: "settings", tab: "desktop" } : null);
-      d.notify("");
     }
   };
   const header = {

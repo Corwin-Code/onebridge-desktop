@@ -219,9 +219,17 @@ beforeEach(async () => {
           return { changes: [{ name: "model", old: "••••", new: "b" }] };
         case "activity":
           return {
-            daily: [1, 2, 3, 4, 5, 6, 7].map((n) => ({
-              day: "2026-12-0" + n,
-              spent_units: "" + n * 1000000,
+            daily: [
+              "418000000",
+              "0",
+              "1000000",
+              "420000",
+              "400000",
+              "1234567",
+              "1",
+            ].map((spent_units, index) => ({
+              day: "2026-12-0" + (index + 1),
+              spent_units,
             })),
           };
         case "invitation":
@@ -461,6 +469,28 @@ describe("native OneBridge window", () => {
     await screen.findByRole("button", { name: "登录" });
     expect(actions("logout")).toHaveLength(1);
   });
+  it("keeps chart tooltips and accessible day titles in sync down to sub-cent usage", async () => {
+    await start();
+    click("用量与账单");
+    await screen.findByText("12/07");
+    const amounts = [
+      "¥4.18",
+      "¥0.00",
+      "¥0.01",
+      "¥0.0042",
+      "¥0.004",
+      "¥0.01",
+      "< ¥0.0001",
+    ];
+    const bars = screen.getByText("12/07").closest(".ob-chart")!.children;
+    expect(bars).toHaveLength(amounts.length);
+    amounts.forEach((amount, i) => {
+      expect(bars[i].getAttribute("data-tip")).toBe(amount);
+      expect(bars[i].getAttribute("title")).toBe(
+        "2026-12-0" + (i + 1) + " · " + amount,
+      );
+    });
+  });
   it("shows recent bills and dynamic filters and only submits orders on explicit action", async () => {
     await start();
     click("用量与账单");
@@ -548,7 +578,59 @@ describe("native OneBridge window", () => {
     expect(actions("ping")).toHaveLength(0);
     expect(screen.queryByRole("dialog")).toBeNull();
   });
-  it("acknowledges notifications, keeps clear state until the next catalog and only opens updates on request", async () => {
+  it("stacks recent feedback by the support button with independent lifetimes", async () => {
+    await start();
+    vi.useFakeTimers();
+    try {
+      const ping = async () => {
+        await act(async () => {
+          click(/云端网关直连正常/);
+        });
+      };
+      await ping();
+      act(() => vi.advanceTimersByTime(1000));
+      await ping();
+      const stack = screen.getByRole("log");
+      expect(stack.parentElement).toBe(button("在线咨询").parentElement);
+      expect(stack.children).toHaveLength(2);
+      const latest = stack.lastElementChild;
+      act(() => vi.advanceTimersByTime(3200));
+      expect(stack.children).toHaveLength(1);
+      expect(stack.firstElementChild).toBe(latest);
+      act(() => vi.advanceTimersByTime(1000));
+      expect(screen.queryByRole("log")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it("dismisses the inbox with the bell, Escape or outside presses without opening releases", async () => {
+    await start();
+    const inbox = () => screen.queryByRole("dialog", { name: "通知中心" });
+    click("通知中心");
+    const panel = await screen.findByRole("dialog", { name: "通知中心" });
+    const head = panel.querySelector(".ob-inbox-head")!;
+    expect(
+      [...head.querySelectorAll("button")].map((b) => b.textContent),
+    ).toEqual(["全部已读", "清空"]);
+    expect(within(panel).queryByRole("button", { name: "关闭" })).toBeNull();
+    expect(screen.queryByText("手动检查更新")).toBeNull();
+    click("通知中心");
+    expect(inbox()).toBeNull();
+    click("通知中心");
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(inbox()).toBeNull();
+    click("通知中心");
+    await waitFor(() => expect(inbox()).toBeTruthy());
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    fireEvent.pointerDown(document.body, { button: 0, pointerType: "mouse" });
+    expect(inbox()).toBeNull();
+    expect(mock.invoke.mock.calls.map(([k]) => k)).not.toContain(
+      "check_for_updates",
+    );
+  });
+  it("acknowledges notifications and keeps clear state until the next catalog", async () => {
     balance = "20000";
     const view = render(<OneBridgeWindow />);
     await screen.findByText("¥0.00");
@@ -565,7 +647,7 @@ describe("native OneBridge window", () => {
     click("全部已读");
     expect(button("通知中心").getAttribute("data-unread")).toBe("false");
     click("清空");
-    click("关闭");
+    click("通知中心");
     click("通知中心");
     await screen.findByText("暂无通知");
     mock.catalog.mockReturnValue({ ...catalog, catalog_version: 10 });
@@ -573,14 +655,20 @@ describe("native OneBridge window", () => {
     expect(button("通知中心").getAttribute("data-unread")).toBe("true");
     expect(screen.getByText("模型目录已同步")).toBeTruthy();
     expect(screen.queryByText("余额偏低")).toBeNull();
+    click("通知中心");
+    click("我的账户");
+    click(/^设置/);
+    click("桌面应用");
     click("手动检查更新");
     await waitFor(() =>
       expect(
         mock.invoke.mock.calls.filter(([k]) => k === "check_for_updates"),
       ).toHaveLength(1),
     );
+    click("关闭");
     click("通知中心");
-    await screen.findByText("已打开发布页");
+    expect(screen.queryByText("已打开发布页")).toBeNull();
+    expect(screen.queryByText("手动检查更新")).toBeNull();
     expect(actions("order")).toEqual([]);
   });
   it("shares the account photo, supports reset, and rejects non-images", async () => {
