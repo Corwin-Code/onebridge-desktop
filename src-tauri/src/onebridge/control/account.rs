@@ -4,8 +4,8 @@ use reqwest::Method;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-// The product release is independent of the installer and device protocol versions.
-pub(super) const VERSION: &str = "3.5.2";
+// Use the installed product version, independent of the device protocol.
+pub(super) const VERSION: &str = env!("CARGO_PKG_VERSION");
 pub(super) const VERSION_PATH: &str = "/api/v1/public/desktop-version";
 const DOWNLOADS: &str = "https://onebridge.site/downloads";
 const PROFILE: &str = "/api/v1/client/account/profile";
@@ -174,10 +174,10 @@ mod tests {
             (Operation::Notifications { passive: true }, Method::GET, ""),
             (
                 Operation::Read {
-                    id: "desktop-3.6.0".into(),
+                    id: "desktop-1.1.0".into(),
                 },
                 Method::POST,
-                "/desktop-3.6.0/read",
+                "/desktop-1.1.0/read",
             ),
             (Operation::ReadAll, Method::POST, "/read-all"),
             (Operation::Clear, Method::DELETE, ""),
@@ -196,22 +196,28 @@ mod tests {
     }
 
     #[test]
+    fn release_matches_renderer_and_installers() {
+        let package: Value =
+            serde_json::from_str(include_str!("../../../../package.json")).unwrap();
+        let tauri: Value = serde_json::from_str(include_str!("../../../tauri.conf.json")).unwrap();
+        assert_eq!(package["version"], VERSION);
+        assert_eq!(tauri["version"], VERSION);
+        assert_eq!(tauri["bundle"]["windows"]["wix"]["version"], VERSION);
+    }
+
+    #[test]
     fn releases_are_informational_and_pinned_to_the_official_site() {
         let check = |v: &str, url: &str| {
             version_info(json!({"latest_version":v,"download_url":url,"highlights":[]}))
         };
-        assert_eq!(
-            check(VERSION, DOWNLOADS).unwrap()["update_available"],
-            false
-        );
+        let same = check("1.0.0", DOWNLOADS).unwrap();
+        assert_eq!(same["current_version"], "1.0.0");
+        assert_eq!(same["update_available"], false);
         assert_eq!(
             check(&format!("{VERSION}+local"), DOWNLOADS).unwrap()["update_available"],
             false
         );
-        assert_eq!(
-            check("3.10.0", DOWNLOADS).unwrap()["update_available"],
-            true
-        );
+        assert_eq!(check("1.1.0", DOWNLOADS).unwrap()["update_available"], true);
         assert!(check("unavailable", DOWNLOADS).is_err());
         assert!(check(VERSION, "https://onebridge.site/downloads?next=other").is_err());
     }

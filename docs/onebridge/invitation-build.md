@@ -10,7 +10,7 @@
 
 GitHub 普通候选检查还会在 macOS 构建调试应用，检查标识、深链和本地签名。在 Windows 临时 runner 上构建 MSI，静默安装到独立位置，核对已安装可执行文件摘要与协议处理器，卸载后核对两者都已移除。两项检查不需要生产凭据。
 
-首个应用版本 `0.1.0-alpha.1` 对应的 Windows Installer ProductVersion 为 `0.0.1`。首发前的后续预览包依次使用 `0.0.2`、`0.0.3`，正式 `0.1.0` 使用 `0.1.0`。发布时更新 WiX 数字版本并保留现有 UpgradeCode，升级演练覆盖上一份已发包。
+首个公开桌面版本为 `1.0.0`。发版时保持 package.json、Cargo、Tauri 应用版本与 WiX 的 Windows Installer ProductVersion 一致，保留现有 UpgradeCode。
 
 ## 签名候选包
 

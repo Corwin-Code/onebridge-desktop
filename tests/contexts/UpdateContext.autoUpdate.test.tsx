@@ -10,8 +10,8 @@ describe("OneBridge manual release check", () => {
     const { result } = renderHook(useUpdate);
     expect(invoke).not.toHaveBeenCalled();
     invoke.mockResolvedValueOnce({
-      current_version: "3.5.2",
-      latest_version: "3.6.0",
+      current_version: "1.0.0",
+      latest_version: "1.1.0",
       highlights: ["News"],
       download_url: downloadsUrl,
       update_available: true,

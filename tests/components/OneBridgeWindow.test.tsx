@@ -22,7 +22,7 @@ const mock = vi.hoisted(() => ({
   listeners: new Map<string, (e: { payload: unknown }) => void>(),
 }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: mock.invoke }));
-vi.mock("@tauri-apps/api/app", () => ({ getVersion: async () => "1.2.3" }));
+vi.mock("@tauri-apps/api/app", () => ({ getVersion: async () => "1.0.0" }));
 vi.mock("@tauri-apps/api/event", () => ({
   listen: async (key: string, fn: (e: { payload: unknown }) => void) => {
     mock.listeners.set(key, fn);
@@ -101,6 +101,7 @@ let signed = true;
 let balance = "199400480";
 let reachable = true;
 let offer25 = false;
+let updateAvailable = false;
 beforeEach(async () => {
   accountCall.mockReset().mockResolvedValue(null);
   localStorage.clear();
@@ -110,6 +111,7 @@ beforeEach(async () => {
   balance = "199400480";
   reachable = true;
   offer25 = false;
+  updateAvailable = false;
   mock.catalog.mockReturnValue(catalog);
   mock.skills.mockResolvedValue([
     {
@@ -127,10 +129,10 @@ beforeEach(async () => {
           return accountCall(r.operation);
         case "desktop_version":
           return {
-            current_version: "3.5.2",
-            latest_version: "3.5.2",
+            current_version: "1.0.0",
+            latest_version: updateAvailable ? "1.1.0" : "1.0.0",
             download_url: "https://onebridge.site/downloads",
-            update_available: false,
+            update_available: updateAvailable,
             highlights: [],
           };
         case "auth_methods":
@@ -667,7 +669,7 @@ describe("native OneBridge window", () => {
         read: false,
       },
       {
-        id: "desktop-3.6.0",
+        id: "desktop-1.1.0",
         category: "update",
         title: "桌面端有新版本",
         content: "Release",
@@ -753,7 +755,8 @@ describe("native OneBridge window", () => {
     click("桌面应用");
     expect(actions("desktop_version")).toHaveLength(0);
     click("手动检查更新");
-    await screen.findByText(/已是最新版本/);
+    await screen.findByText("已是最新版本 · v1.0.0");
+    expect(screen.queryByText("前往官网下载")).toBeNull();
     expect(actions("desktop_version")).toHaveLength(1);
     expect(mock.invoke.mock.calls.map(([k]) => k)).not.toContain(
       "open_external",
@@ -763,6 +766,17 @@ describe("native OneBridge window", () => {
     expect(screen.queryByText("已打开发布页")).toBeNull();
     expect(screen.queryByText("手动检查更新")).toBeNull();
     expect(actions("order")).toEqual([]);
+  });
+  it("shows the newer desktop version and download action after a manual check", async () => {
+    updateAvailable = true;
+    await start();
+    click("我的账户");
+    click(/^设置/);
+    click("桌面应用");
+    click("手动检查更新");
+    await screen.findByText("发现新版本 · v1.1.0");
+    expect(button("前往官网下载")).toBeTruthy();
+    expect(actions("desktop_version")).toHaveLength(1);
   });
   it("shares the account photo, supports reset, and rejects non-images", async () => {
     const key = "onebridge.user.user@example.test.avatar";
