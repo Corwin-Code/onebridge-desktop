@@ -128,7 +128,7 @@ jobs:
       - if: runner.os == 'macOS'
         run: pnpm tauri bundle --ci --no-sign --target universal-apple-darwin --bundles app,dmg
       - if: runner.os == 'Windows'
-        run: pnpm tauri bundle --ci --no-sign --bundles msi,nsis
+        run: pnpm tauri bundle --ci --no-sign --bundles 'msi,nsis'
       - run: python tools/onebridge/update_manifest.py --stage ${{ runner.os }} staged --unsigned
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
