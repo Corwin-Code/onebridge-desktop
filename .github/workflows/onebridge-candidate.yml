@@ -11,6 +11,26 @@ concurrency:
   group: onebridge-candidate-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 jobs:
+  release-checks:
+    name: Release workflow and installer checksums
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Check workflow syntax and release policy
+        run: |
+          go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.9 .github/workflows/release.yml
+          shellcheck tools/onebridge/sign_macos.sh
+          python3 -m unittest discover -s tools/onebridge -p 'test_release.py'
+      - name: Parse Windows signing script without running it
+        shell: pwsh
+        run: |
+          $errors = $null
+          $script = (Resolve-Path tools/onebridge/sign_windows.ps1).Path
+          $null = [System.Management.Automation.Language.Parser]::ParseFile($script, [ref]$null, [ref]$errors)
+          if ($errors) { throw ($errors -join [Environment]::NewLine) }
+
   verify:
     strategy:
       fail-fast: false

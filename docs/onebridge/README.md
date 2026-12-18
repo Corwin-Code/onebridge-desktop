@@ -1,6 +1,6 @@
 # OneBridge 桌面工程交接
 
-桌面候选版的构建、契约锁和真机验收入口见[邀请试点桌面发行](invitation-build.md)。
+正式发布、凭据配置与未签名预览见[签名与发布](../release-signing-setup.md)。桌面候选版的构建、契约锁和真机验收入口见[邀请试点桌面发行](invitation-build.md)。
 
 当前候选版使用 Tauri、Rust、React 和 TypeScript。托管工具包括 Claude Code、Codex（CLI 与桌面端）和 WorkBuddy。桌面负责原生配置、扫码和查看最近用量，完整账务与管理操作由 Web 控制台承载。[全局架构](https://github.com/Corwin-Code/onebridge-server/blob/main/docs/onebridge/onebridge_v1_architecture.md)
 

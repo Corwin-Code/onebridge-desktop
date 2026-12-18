@@ -28,7 +28,7 @@
 
 ## 阶段 4 正式发布前检查清单
 
-- [ ] **更新验签公钥。** 当前 `src-tauri/tauri.conf.json` 的 `plugins.updater.pubkey` 为空。正式发版前填入 OneBridge 专属更新签名公钥，并核对它与 `onebridge-signing` 环境的 `ONEBRIDGE_UPDATER_PUBLIC_KEY` 一致。启动代码从编译时变量注册更新器，该变量为空时不会注册。私钥只保存在签名环境。用 macOS 和 Windows 的上一份受信安装包验证正常签名升级成功、错误签名被拒绝，归档版本、公钥指纹与结果。[Tauri 配置](../../src-tauri/tauri.conf.json) · [更新器注册](../../src-tauri/src/lib.rs) · [签名流程](../../.github/workflows/onebridge-sign.yml)
+- [ ] **发布签名。** macOS 需正式签名和公证，Windows 需代码签名和时间戳。v1.0.0 手动检查版本后跳转官网下载。更新包签名可选，启用时核对密钥配对和签名产物。[凭据清单](../release-signing-setup.md) · [签名流程](../../.github/workflows/release.yml)
 - [ ] **Linux 凭据库与首发范围。** `vault.rs` 的读、写、删除在 macOS 使用钥匙串，在 Windows 使用凭据管理器，Linux 暂不支持。首发前核对下载入口、平台说明及更新清单仅将 macOS 和 Windows 列为支持 OneBridge 托管登录与接管的平台。未来开放 Linux 时，先验收系统凭据库的读写删除、不可用时的错误反馈及敏感数据脱敏，禁止降级为明文存储。[系统凭据实现](../../src-tauri/src/onebridge/vault.rs)
 
 ## 三端发布核对

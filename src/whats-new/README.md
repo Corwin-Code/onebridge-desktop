@@ -30,6 +30,6 @@
 
 规则由 `tests/config/whatsNewEntries.test.ts` 检查。
 
-## 什么时候写
+## 适用范围
 
-和三语发布说明一起，放进打 tag 之前的 `docs(release)` 提交。`release.yml` 会先检查 `src/whats-new/<版本>.json` 是否存在，缺了直接失败，不会白跑构建。
+本目录保留历史摘要的结构与测试说明。OneBridge 的正式发布使用[桌面签名与发布流程](../../docs/release-signing-setup.md)，无需新增同版本的弹窗摘要。

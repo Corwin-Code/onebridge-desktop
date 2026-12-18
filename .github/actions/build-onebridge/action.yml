@@ -1,0 +1,23 @@
+name: Build OneBridge desktop binary
+description: Compile the locked renderer and native binaries before any signing credentials are supplied.
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+      with:
+        node-version: '22'
+        package-manager-cache: false
+    - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+      with:
+        python-version: '3.12'
+    - shell: bash
+      run: |
+        set -euo pipefail
+        corepack enable
+        pnpm install --frozen-lockfile
+        set --
+        if [[ "$RUNNER_OS" == macOS ]]; then
+          rustup target add x86_64-apple-darwin aarch64-apple-darwin
+          set -- --target universal-apple-darwin
+        fi
+        pnpm tauri build --ci --no-bundle "$@" -- --locked
