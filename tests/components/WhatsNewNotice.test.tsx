@@ -180,7 +180,7 @@ describe("WhatsNewNotice", () => {
     expect(await screen.findByText("whatsNew.updatedTo")).toBeInTheDocument();
   });
 
-  it("collapses older versions and opens the changelog list", async () => {
+  it("collapses older versions and opens only the official downloads page", async () => {
     mocks.settings!.whatsNewSeenVersion = "4.0.0";
     mocks.entries = [
       entry("4.0.4", "第四版"),
@@ -200,12 +200,12 @@ describe("WhatsNewNotice", () => {
       screen.getAllByRole("button", { name: "whatsNew.versionDetails" })[0],
     );
     expect(mocks.openExternal).toHaveBeenCalledWith(
-      "https://github.com/Corwin-Code/onebridge-desktop/releases/tag/v4.0.4",
+      "https://onebridge.site/downloads",
     );
 
     fireEvent.click(screen.getByRole("button", { name: "whatsNew.viewFull" }));
     expect(mocks.openExternal).toHaveBeenLastCalledWith(
-      "https://github.com/Corwin-Code/onebridge-desktop/releases",
+      "https://onebridge.site/downloads",
     );
     await waitFor(() => expect(title()).not.toBeInTheDocument());
     expect(mocks.save).toHaveBeenCalledWith(

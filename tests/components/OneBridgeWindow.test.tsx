@@ -96,11 +96,13 @@ const catalog = {
     },
   ],
 };
+const accountCall = vi.fn();
 let signed = true;
 let balance = "199400480";
 let reachable = true;
 let offer25 = false;
 beforeEach(async () => {
+  accountCall.mockReset().mockResolvedValue(null);
   localStorage.clear();
   vi.clearAllMocks();
   await syncLanguageFromSettings("zh");
@@ -121,6 +123,16 @@ beforeEach(async () => {
   mock.invoke.mockImplementation(
     async (_, { request: r } = { request: undefined }) => {
       switch (r?.action) {
+        case "account":
+          return accountCall(r.operation);
+        case "desktop_version":
+          return {
+            current_version: "3.5.2",
+            latest_version: "3.5.2",
+            download_url: "https://onebridge.site/downloads",
+            update_available: false,
+            highlights: [],
+          };
         case "auth_methods":
           return { email_code: true, password: true, oauth_providers: [] };
         case "auth_result":
@@ -576,6 +588,7 @@ describe("native OneBridge window", () => {
     });
     expect(mock.refresh).toHaveBeenCalledTimes(1);
     expect(actions("ping")).toHaveLength(0);
+    expect(actions("account")).toHaveLength(0);
     expect(screen.queryByRole("dialog")).toBeNull();
   });
   it("stacks recent feedback by the support button with independent lifetimes", async () => {
@@ -630,6 +643,85 @@ describe("native OneBridge window", () => {
       "check_for_updates",
     );
   });
+  it("merges real receipts with local diagnostics without reviving a cleared server inbox", async () => {
+    let rows = [
+      {
+        id: "announcement-4",
+        category: "announcement",
+        title: "来自网页的公告",
+        content: "<img src=x>",
+        read: false,
+      },
+      {
+        id: "model-1",
+        category: "model",
+        title: "新模型上线",
+        content: "Atlas",
+        read: false,
+      },
+      {
+        id: "balance-0",
+        category: "balance",
+        title: "余额偏低",
+        content: "Reminder",
+        read: false,
+      },
+      {
+        id: "desktop-3.6.0",
+        category: "update",
+        title: "桌面端有新版本",
+        content: "Release",
+        read: false,
+      },
+    ];
+    accountCall.mockImplementation(async (op) => {
+      if (op.kind === "notifications") return { items: rows };
+      if (op.kind === "read")
+        rows = rows.map((n) => (n.id === op.id ? { ...n, read: true } : n));
+      if (op.kind === "read_all")
+        rows = rows.map((n) => ({ ...n, read: true }));
+      if (op.kind === "clear") rows = [];
+      return null;
+    });
+    await start();
+    click("通知中心");
+    await screen.findByText("来自网页的公告");
+    expect(screen.getByText("<img src=x>")).toBeTruthy();
+    expect(screen.getAllByText("余额偏低")).toHaveLength(1);
+    expect(screen.getByText("Atlas")).toBeTruthy();
+    expect(screen.getByText("前往官网下载")).toBeTruthy();
+    click("标记已读");
+    await waitFor(() => expect(screen.queryByText("标记已读")).toBeNull());
+    expect(accountCall).toHaveBeenCalledWith({
+      kind: "read",
+      id: "announcement-4",
+    });
+    click("全部已读");
+    await waitFor(() =>
+      expect(button("通知中心").getAttribute("data-unread")).toBe("false"),
+    );
+    click("清空");
+    await screen.findByText("暂无通知");
+    click("通知中心");
+    click("通知中心");
+    await waitFor(() => expect(screen.getByText("暂无通知")).toBeTruthy());
+    expect(accountCall).toHaveBeenCalledWith({ kind: "read_all" });
+    expect(accountCall).toHaveBeenCalledWith({ kind: "clear" });
+    expect(screen.queryByText("余额偏低")).toBeNull();
+    expect(screen.queryByText("模型目录已同步")).toBeNull();
+  });
+  it.each([
+    ["999999999", true],
+    ["1000000000", false],
+    ["1000000001", false],
+  ])("uses the strict ¥10 boundary when offline at %s", async (units, low) => {
+    balance = String(units);
+    render(<OneBridgeWindow />);
+    await screen.findByText("¥10.00");
+    click("通知中心");
+    await screen.findByText("通知暂未同步");
+    expect(Boolean(screen.queryByText("余额偏低"))).toBe(low);
+  });
   it("acknowledges notifications and keeps clear state until the next catalog", async () => {
     balance = "20000";
     const view = render(<OneBridgeWindow />);
@@ -659,11 +751,12 @@ describe("native OneBridge window", () => {
     click("我的账户");
     click(/^设置/);
     click("桌面应用");
+    expect(actions("desktop_version")).toHaveLength(0);
     click("手动检查更新");
-    await waitFor(() =>
-      expect(
-        mock.invoke.mock.calls.filter(([k]) => k === "check_for_updates"),
-      ).toHaveLength(1),
+    await screen.findByText(/已是最新版本/);
+    expect(actions("desktop_version")).toHaveLength(1);
+    expect(mock.invoke.mock.calls.map(([k]) => k)).not.toContain(
+      "open_external",
     );
     click("关闭");
     click("通知中心");
@@ -680,7 +773,8 @@ describe("native OneBridge window", () => {
     await screen.findByRole("button", { name: "上传头像" });
     expect(document.querySelectorAll(".ob-face img")).toHaveLength(2);
     click("恢复默认");
-    expect(localStorage.getItem(key)).toBeNull();
+    await waitFor(() => expect(localStorage.getItem(key)).toBeNull());
+    expect(accountCall).toHaveBeenCalledWith({ kind: "avatar", avatar: "" });
     expect(document.querySelectorAll(".ob-face img")).toHaveLength(0);
     fireEvent.change(document.querySelector('input[type="file"]')!, {
       target: {
@@ -814,7 +908,17 @@ describe("native OneBridge window", () => {
     click(/^设置/);
     const input = screen.getByLabelText("昵称");
     fireEvent.change(input, { target: { value: "Lin" } });
-    expect(document.querySelector(".ob-name")?.textContent).toContain("Lin");
+    expect(accountCall).not.toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "nickname" }),
+    );
+    fireEvent.blur(input);
+    await waitFor(() =>
+      expect(document.querySelector(".ob-name")?.textContent).toContain("Lin"),
+    );
+    expect(accountCall).toHaveBeenCalledWith({
+      kind: "nickname",
+      nickname: "Lin",
+    });
     expect(screen.queryByText("外观")).toBeNull();
     click("深色");
     expect(document.documentElement.dataset.obScheme).toBe("dark");

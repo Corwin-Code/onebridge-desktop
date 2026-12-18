@@ -1,5 +1,4 @@
 fn main() {
-    println!("cargo:rerun-if-env-changed=ONEBRIDGE_UPDATER_PUBLIC_KEY");
     println!("cargo:rerun-if-env-changed=ONEBRIDGE_GATEWAY_ORIGIN");
     println!("cargo:rerun-if-env-changed=ONEBRIDGE_TRIAL_CAMPAIGN_ID");
     let source = include_str!("../contracts/onebridge/lock.json");

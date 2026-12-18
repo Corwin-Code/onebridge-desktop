@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { settingsApi } from "@/lib/api/settings";
+import { useUpdate } from "@/contexts/UpdateContext";
+import { downloadsUrl } from "@/lib/updater";
 import { AvatarEditor } from "./Avatar";
 import { invoke } from "@tauri-apps/api/core";
 import * as Select from "@radix-ui/react-select";
@@ -111,6 +112,61 @@ function Dropdown<T extends string>({
   );
 }
 
+function Nickname({ d, label }: { d: Desktop; label: string }) {
+  const { prefs, t } = d;
+  const [draft, edit] = useState<string>();
+  const [saving, setSaving] = useState(false);
+  async function save() {
+    if (draft === undefined || saving) return;
+    const name = draft.trim();
+    edit(undefined);
+    if (name === prefs.user.nickname) return;
+    if (
+      name.length > 32 ||
+      !/^[\p{L}\p{N}][\p{L}\p{N}\p{M} ._·-]*$/u.test(name)
+    ) {
+      d.notify(
+        t(
+          "昵称需以文字或数字开头，最多 32 个字符",
+          "Start with a letter or number. Up to 32 characters.",
+        ),
+      );
+      return;
+    }
+    setSaving(true);
+    try {
+      await prefs.setUser("nickname", name);
+    } catch {
+      d.notify(t("昵称未保存，请重试", "Name not saved. Try again."));
+    } finally {
+      setSaving(false);
+    }
+  }
+  return (
+    <input
+      className="ob-nickname"
+      aria-label={label}
+      placeholder={d.local?.email?.split("@")[0]}
+      maxLength={32}
+      disabled={saving}
+      value={draft ?? prefs.user.nickname}
+      onChange={(e) => edit(e.target.value)}
+      onBlur={() => void save()}
+      onKeyDown={(e) => {
+        if (e.nativeEvent.isComposing) return;
+        if (e.key === "Enter") {
+          e.preventDefault();
+          e.currentTarget.blur();
+        } else if (e.key === "Escape" && draft !== undefined) {
+          e.stopPropagation();
+          e.preventDefault();
+          edit(undefined);
+        }
+      }}
+    />
+  );
+}
+
 function Account({ d }: { d: Desktop }) {
   const { devices, workspace: w, signed, local, t } = d;
   const current = tools.filter(
@@ -160,6 +216,9 @@ function Account({ d }: { d: Desktop }) {
   }
 
   const { prefs: p } = d;
+  useEffect(() => {
+    if (signed) void p.refreshProfile();
+  }, [signed, p.refreshProfile]);
   const avatar = t("头像", "Avatar");
   const nick = t("昵称", "Nickname");
   return (
@@ -170,13 +229,7 @@ function Account({ d }: { d: Desktop }) {
             <AvatarEditor key={p.user.key} d={d} />
           </Field>
           <Field label={nick}>
-            <input
-              className="ob-nickname"
-              aria-label={nick}
-              maxLength={32}
-              value={p.user.nickname}
-              onChange={(e) => p.setUser("nickname", e.target.value)}
-            />
+            <Nickname key={p.user.key} d={d} label={nick} />
           </Field>
           <Field label={t("登录邮箱", "Email")}>
             <span className="ob-truncate" title={local?.email}>
@@ -371,6 +424,60 @@ function ThemePicker({ d }: { d: Desktop }) {
   );
 }
 
+function VersionCheck({ d }: { d: Desktop }) {
+  const { t } = d;
+  const { checkUpdate, release, hasUpdate, isChecking } = useUpdate();
+  const [failed, setFailed] = useState(false);
+  return (
+    <>
+      <Field label={t("应用更新", "App updates")}>
+        <button
+          className="v-link"
+          disabled={isChecking}
+          onClick={() => {
+            setFailed(false);
+            void checkUpdate().catch(() => setFailed(true));
+          }}
+        >
+          {isChecking
+            ? t("正在检查…", "Checking…")
+            : t("手动检查更新", "Check for updates")}
+        </button>
+      </Field>
+      {failed && (
+        <p role="alert" className="v-orange">
+          {t(
+            "暂时无法检查更新，请稍后重试",
+            "Could not check for updates. Try later.",
+          )}
+        </p>
+      )}
+      {release && (
+        <div role="status" className="ob-release">
+          <strong>
+            {hasUpdate
+              ? t("发现新版本", "Update available")
+              : t("已是最新版本", "Up to date")}{" "}
+            · v{hasUpdate ? release.latest_version : release.current_version}
+          </strong>
+          {hasUpdate && (
+            <>
+              <p>{release.highlights.join(" ")}</p>
+              <button
+                className="v-link"
+                onClick={() => void d.web(downloadsUrl)}
+              >
+                {t("前往官网下载", "Download from OneBridge")}
+                <ArrowUpRight size={13} />
+              </button>
+            </>
+          )}
+        </div>
+      )}
+    </>
+  );
+}
+
 function AppSettings({ d }: { d: Desktop }) {
   const { t, prefs: p } = d;
   const [boot, setBoot] = useState<boolean>();
@@ -451,16 +558,7 @@ function AppSettings({ d }: { d: Desktop }) {
           )}
         </p>
       )}
-      <Field label={t("应用更新", "App updates")}>
-        <button
-          className="v-link"
-          disabled={d.busy}
-          onClick={() => void d.run(() => settingsApi.checkUpdates())}
-        >
-          {t("手动检查更新", "Check for updates")}
-          <ArrowUpRight size={13} />
-        </button>
-      </Field>
+      <VersionCheck d={d} />
     </>
   );
 }

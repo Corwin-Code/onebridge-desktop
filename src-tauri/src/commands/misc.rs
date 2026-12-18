@@ -80,30 +80,13 @@ pub async fn copy_text_to_clipboard(text: String) -> Result<bool, String> {
     .map_err(|e| format!("剪贴板任务执行失败: {e}"))?
 }
 
-// 只响应用户点击。所有版本（包括便携版）使用固定发布页，禁止拼接外部下载地址。
-const RELEASES_PAGE: &str = "https://github.com/Corwin-Code/onebridge-desktop/releases";
-
-#[tauri::command]
-pub async fn check_for_updates(handle: AppHandle) -> Result<bool, String> {
-    crate::host_open::open_url(&handle, RELEASES_PAGE)
-        .map_err(|e| format!("打开发布页失败: {e}"))?;
-    Ok(true)
-}
-
-#[tauri::command]
-pub async fn open_portable_update_download(
-    handle: AppHandle,
-    version: String,
-) -> Result<bool, String> {
-    // 保留已有 IPC 参数，不接受客户端拼装 URL。
-    let _ = version;
-    check_for_updates(handle).await
-}
-
 /// 判断是否为便携版（绿色版）运行
 #[tauri::command]
 pub async fn is_portable_mode() -> Result<bool, String> {
-    Ok(crate::app_update::is_portable())
+    Ok(std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(|dir| dir.join("portable.ini").is_file()))
+        .unwrap_or(false))
 }
 
 /// 获取应用启动阶段的初始化错误（若有）。
@@ -1165,14 +1148,6 @@ mod tests {
         assert_eq!(
             actual, expected,
             "tests/config/tools.json 和 TOOLS 不一致；确认改动后用 CC_SWITCH_UPDATE_GOLDEN=1 重新生成，再同步前端 TOOL_DISPLAY_NAMES"
-        );
-    }
-
-    #[test]
-    fn manual_release_page_is_pinned_to_onebridge() {
-        assert_eq!(
-            validate_external_url(RELEASES_PAGE).unwrap(),
-            "https://github.com/Corwin-Code/onebridge-desktop/releases"
         );
     }
 

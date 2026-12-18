@@ -6,7 +6,7 @@
 
 ## 服务端契约
 
-设备接管以契约锁顶层的 draft.4 版本构建请求头和校验账户响应。draft.2 仅保留为旧版快照，桌面认证仍独立使用 draft.3。公开目录使用 model_catalog 1.1.0。四个 OpenAPI 3.1.1 快照的提交、路径和摘要由契约锁固定。WorkBuddy 向其原生 Chat Completions 入口发送请求，再由网关转换为 Responses。[契约锁](../../contracts/onebridge/lock.json) · [服务端交接与协议测试](https://github.com/Corwin-Code/onebridge-server/blob/main/docs/onebridge/README.md)
+设备接管以契约锁顶层的 draft.4 版本构建请求头和校验账户响应。draft.2 仅保留为旧版快照，桌面认证仍独立使用 draft.3。公开目录使用 model_catalog 1.1.0。账户资料、通知与版本信息采用 account_sync 1.0.0。五个 OpenAPI 3.1.1 快照的提交、路径和摘要由契约锁固定。WorkBuddy 向其原生 Chat Completions 入口发送请求，再由网关转换为 Responses。[契约锁](../../contracts/onebridge/lock.json) · [服务端交接与协议测试](https://github.com/Corwin-Code/onebridge-server/blob/main/docs/onebridge/README.md)
 
 ## 改动入口与 PR 4 验收
 
@@ -70,9 +70,9 @@ gh pr checks "$sync_branch" --repo Corwin-Code/onebridge-desktop --required --wa
 
 [环境诊断和配置差异](../../src-tauri/src/onebridge/managed/diagnostics.rs) 只检查 PATH 和常见 shell 启动文件里的变量名，不执行脚本。差异使用接入前的原文件与接管写入逻辑计算，只返回发生变化的管理字段。旧值一律遮蔽，密钥用占位符表示。复制本机密钥时原生层先核对登录账号的活动绑定、安装标识和文件摘要，再写入系统剪贴板。用户复制后应留意系统剪贴板历史和跨设备共享。
 
-[快捷指令](../../src/components/onebridge/Commands.tsx) 和[菜单栏](../../src/components/onebridge/Widget.tsx) 共用主窗口的模型选择逻辑。未接通时仅改变选择，已接通时更新本机配置。菜单栏只接收展示余额、工具与可选模型、外观和忙碌状态。打开时由主窗口刷新账户，鼠标悬停不会读取第三方额度。系统级快捷键由[原生入口](../../src-tauri/src/onebridge/shell.rs) 管理，注册冲突时保留原绑定，关闭时注销。昵称与头像按本机登录邮箱保存，账户余额保留两位小数，悬停时显示六位。[设置面板](../../src/components/onebridge/Security.tsx) 中的登录启动选项以系统读回为准。
+[快捷指令](../../src/components/onebridge/Commands.tsx) 和[菜单栏](../../src/components/onebridge/Widget.tsx) 共用主窗口的模型选择逻辑。未接通时仅改变选择，已接通时更新本机配置。菜单栏只接收展示余额、工具与可选模型、外观和忙碌状态。打开时由主窗口刷新账户，鼠标悬停不会读取第三方额度。系统级快捷键由[原生入口](../../src-tauri/src/onebridge/shell.rs) 管理，注册冲突时保留原绑定，关闭时注销。昵称与头像按登录账号双向同步，本机只缓存已确认的资料，账户余额保留两位小数，悬停时显示六位。[设置面板](../../src/components/onebridge/Security.tsx) 中的登录启动选项以系统读回为准。
 
-[通知中心](../../src/components/onebridge/Notifications.tsx) 记录低余额、目录同步和环境诊断事件。点击外部、再次点击铃铛或按 Esc 可收起面板。手动检查更新仅在「设置 → 桌面应用」中打开固定发布页，不触发自动检查或生成更新通知。已读及清空标记按账户保存在本机，模型目录变化后可再次通知。登录后刷新连接使用设备诊断接口，未登录时使用公开目录条件请求。没有新增轮询。菜单栏主面板在 macOS 上宽 244 个逻辑像素。
+[账户同步与通知中心](account-sync.md) 说明双向资料读取、通知回执、余额阈值、手动检查版本和离线联测。点击外部、再次点击铃铛或按 Esc 可收起通知。菜单栏主面板在 macOS 上宽 244 个逻辑像素。
 
 [头像](../../src/components/onebridge/Avatar.tsx) 只在本机解码 PNG、JPEG 与 WebP。居中裁切到 256 × 256 后按账户保存，不上传原图。三个[单色工具图标](../../src/components/onebridge/ToolIcon.tsx) 来自 [LobeHub Icons](https://github.com/lobehub/lobe-icons) 6.21.0，保留 MIT 许可，随应用构建。
 

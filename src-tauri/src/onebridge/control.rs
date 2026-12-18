@@ -1,3 +1,4 @@
+mod account;
 mod catalog;
 pub(crate) mod login;
 use super::{
@@ -19,6 +20,11 @@ static CHALLENGE: Mutex<Option<String>> = Mutex::const_new(None);
 #[derive(Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
 pub(crate) enum Action {
+    Account {
+        email: String,
+        operation: account::Operation,
+    },
+    DesktopVersion,
     Local,
     Workspace,
     Environment,
@@ -386,7 +392,8 @@ pub(crate) async fn onebridge_action(
     // Public reads and the notification stream must never block login or
     // native configuration work. Neither request uses the credential vault.
     let _guard = match &request {
-        Action::Catalog { .. }
+        Action::DesktopVersion
+        | Action::Catalog { .. }
         | Action::WatchCatalog { .. }
         | Action::Environment
         | Action::Doctor => None,
@@ -586,6 +593,36 @@ pub(crate) async fn onebridge_action(
             store_session(&reply)?;
             *challenge = None;
             Ok(Value::Null)
+        }
+        Action::Account { email, operation } => {
+            // Check after acquiring SERIAL so a queued write cannot cross a login.
+            if email.is_empty() || vault::read("account-email")?.as_deref() != Some(&email) {
+                return Err("session_changed".into());
+            }
+            let passive = operation.passive();
+            let req = operation.request()?;
+            // A background poll must not exchange an expired token for a
+            // fresh session. An explicit user action can still refresh it.
+            if passive {
+                let data = Api::new()?
+                    .send(req.method, &req.path, None, Some(&session()?.access), None)
+                    .await
+                    .map_err(|e| e.reason)?;
+                if req.path == "/api/v1/auth/me" {
+                    return Ok(json!({"nickname":data["nickname"],"avatar":data["avatar"]}));
+                }
+                return Ok(data);
+            }
+            Api::new()?
+                .call(req.method, &req.path, req.body.as_ref(), None)
+                .await
+        }
+        Action::DesktopVersion => {
+            let data = Api::new()?
+                .send(Method::GET, account::VERSION_PATH, None, None, None)
+                .await
+                .map_err(|e| e.reason)?;
+            account::version_info(data)
         }
         Action::Profile => {
             let profile = Api::new()?

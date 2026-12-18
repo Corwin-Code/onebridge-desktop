@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Camera } from "lucide-react";
 import type { Desktop } from "../OneBridgeExperience";
 
+import { safeAvatar } from "./Account";
 const types = ["image/png", "image/jpeg", "image/webp"];
 const side = 256;
 
@@ -39,9 +40,22 @@ export async function cropAvatar(file: File) {
       side,
     );
     // WebKit may encode to PNG when WebP export is unavailable.
-    const url = canvas.toDataURL("image/webp", 0.85);
-    if (!/^data:image\/(webp|png);base64,/.test(url)) throw Error("encoding");
-    return url;
+    for (const [format, quality] of [
+      ["webp", 0.85],
+      ["jpeg", 0.86],
+      ["jpeg", 0.7],
+    ] as const) {
+      const url = safeAvatar(canvas.toDataURL("image/" + format, quality));
+      if (url) {
+        const encoded = url.split(",")[1];
+        if (
+          Math.floor((encoded.replace(/=+$/, "").length * 3) / 4) <=
+          100 * 1024
+        )
+          return url;
+      }
+    }
+    throw Error("encoding");
   } finally {
     image.close();
   }
@@ -63,6 +77,7 @@ export function AvatarEditor({ d }: { d: Desktop }) {
   const { prefs, t } = d;
   const input = useRef<HTMLInputElement>(null);
   const revision = useRef(0);
+  const [saving, setSaving] = useState(false);
   const [error, fail] = useState("");
   useEffect(
     () => () => {
@@ -73,25 +88,35 @@ export function AvatarEditor({ d }: { d: Desktop }) {
   async function change(file?: File) {
     const seq = ++revision.current;
     fail("");
+    let url: string;
     try {
-      const url = file ? await cropAvatar(file) : "";
-      if (seq === revision.current) prefs.setUser("avatar", url);
-    } catch (err) {
-      if (seq !== revision.current) return;
-      fail(
-        err instanceof DOMException && err.name === "QuotaExceededError"
-          ? t("本地空间不足，无法保存头像", "Not enough local storage")
-          : t(
-              "请选择有效的 PNG、JPG 或 WebP 图片",
-              "Choose a valid PNG, JPG or WebP image",
-            ),
-      );
+      url = file ? await cropAvatar(file) : "";
+    } catch {
+      if (seq === revision.current)
+        fail(
+          t(
+            "请选择有效的 PNG、JPG 或 WebP 图片",
+            "Choose a valid PNG, JPG or WebP image",
+          ),
+        );
+      return;
+    }
+    if (seq !== revision.current) return;
+    setSaving(true);
+    try {
+      await prefs.setUser("avatar", url);
+    } catch {
+      if (seq === revision.current)
+        fail(t("头像未保存，请重试", "Photo not saved. Try again."));
+    } finally {
+      if (seq === revision.current) setSaving(false);
     }
   }
   return (
     <div className="ob-avatar">
       <button
         type="button"
+        disabled={saving}
         className="ob-avatar-edit"
         aria-label={t("上传头像", "Upload photo")}
         title={t("上传头像", "Upload photo")}
@@ -114,7 +139,11 @@ export function AvatarEditor({ d }: { d: Desktop }) {
         }}
       />
       {prefs.user.avatar && (
-        <button className="v-link" onClick={() => void change()}>
+        <button
+          disabled={saving}
+          className="v-link"
+          onClick={() => void change()}
+        >
           {t("恢复默认", "Reset")}
         </button>
       )}
