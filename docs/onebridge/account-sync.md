@@ -12,7 +12,7 @@
 
 - `GET /api/v1/client/notifications` 返回公告、模型、余额和新版消息。金额用整数比较，可用额度低于 ¥10 才提醒。打开铃铛、可见窗口定时刷新、账户余额或目录版本改变时读回。通知按纯文本展示，链接仅来自本地固定操作。
 - 单条已读、全部已读和清空分别使用 `POST /{id}/read`、`POST /read-all`、`DELETE`，都附带与列表相同的 `desktop_version`。清空只对当前用户隐藏。服务端空集合优先于本机提醒。本机诊断事件和离线提示独立处理。
-- [版本常量](../../src-tauri/src/onebridge/control/account.rs) 使用产品发行版本，当前为 `3.5.2`，发版时需同步更新。仅手动检查才访问免登录的 `GET /api/v1/public/desktop-version`。原生层比较语义版本并校验固定的 [官网下载地址](https://onebridge.site/downloads)。没有第三方更新服务、自动安装或后台下载。
+- [版本常量](../../src-tauri/src/onebridge/control/account.rs) 从 Cargo 读取桌面产品版本，首个公开版为 `1.0.0`。设备接管协议独立版本化。仅手动检查才访问免登录的 `GET /api/v1/public/desktop-version`。原生层比较语义版本并校验固定的 [官网下载地址](https://onebridge.site/downloads)。没有第三方更新服务、自动安装或后台下载。
 
 ## 离线验收
 

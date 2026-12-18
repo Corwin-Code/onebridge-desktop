@@ -1,6 +1,6 @@
 [package]
 name = "onebridge"
-version = "0.1.0-alpha.1"
+version = "1.0.0"
 description = "OneBridge desktop for Claude Code and Codex CLI, with a professional configuration manager"
 authors = ["Jason Young"]
 license = "MIT"

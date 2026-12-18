@@ -2,7 +2,7 @@
   "version": "0.1.0-draft.4",
   "openapi": "3.1.1",
   "repository": "Corwin-Code/onebridge-server",
-  "commit": "2b02abc58cb5b06ecc4be3fef7c244e25dedde7d",
+  "commit": "de51d47ad1a31e7d630ed69ea3077e569031da1f",
   "path": "contracts/onebridge/v1/draft.4/openapi.json",
   "sha256": "ea28052da715b37c97cfa8c9ed03fc3474efbc92cad864ee016d094133fb4f78",
   "desktop_auth": {
@@ -27,6 +27,6 @@
     "version": "1.0.0",
     "openapi": "3.1.1",
     "path": "contracts/onebridge/account-sync.openapi.json",
-    "sha256": "d1ae442e3d1ff7d439c3dab9bfc06d2656e552261d38199cbb3c85e833bd148a"
+    "sha256": "9c3f8dd58ab1a506de5c0db9083b0a64e1fd9edf5c76ed551d9b56905c42218f"
   }
 }

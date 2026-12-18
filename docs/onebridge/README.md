@@ -13,7 +13,7 @@
 | 入口 | 设计约束与验证方法 |
 | --- | --- |
 | [应用标识](../../src-tauri/tauri.conf.json) · [数据目录](../../src-tauri/src/config.rs) · [深链](../../src-tauri/src/deeplink/) | 为 OneBridge 分配独立的应用标识、深链、数据与同步目录、SQLite、钥匙串命名空间、更新源和签名信任。在已安装原版的机器上并排安装，验证两个版本分别读写自己的数据、接收自己的更新。 |
-| [V3.5.2 窗口](../../src/components/OneBridgeWindow.tsx) · [桌面控制](../../src/components/OneBridgeExperience.tsx) | 工作台共四页。「模型与价目」同时提供官方价目与线路管理，旧版偏好不影响入口。账户、设备与快照在侧栏底部的设置中。 |
+| [原生窗口](../../src/components/OneBridgeWindow.tsx) · [桌面控制](../../src/components/OneBridgeExperience.tsx) | 工作台共四页。「模型与价目」同时提供官方价目与线路管理，旧版偏好不影响入口。账户、设备与快照在侧栏底部的设置中。 |
 | [Claude 配置](../../src-tauri/src/live/project/claude.rs) · [Codex 配置](../../src-tauri/src/live/project/codex.rs) | 用户会话和刷新令牌进系统钥匙串。每个工具使用独立可撤销设备 Key，Rust 短时注入原生文件。Claude Code 走 Messages，Codex 使用独立 provider、`wire_api = "responses"` 并保留原有官方登录。退出桌面，在新终端用两个 CLI 各做一次工具往返。 |
 | [现有配置写入和备份](../../src-tauri/src/live/engine.rs) · [SQLite 备份与导出](../../src-tauri/src/database/backup.rs) | 接管或恢复前比对文件摘要，外部工具已改写时提示用户选择。原生配置及临时文件在 Unix 用 `0600`，Windows 用当前用户 ACL。应用数据只保留绑定 ID、掩码和模板，使用合成 Key 检查 SQLite/WAL、备份、导出、同步、日志与诊断包。 |
 
@@ -62,7 +62,7 @@ gh pr checks "$sync_branch" --repo Corwin-Code/onebridge-desktop --required --wa
 
 ## 桌面施工原型与新增交互
 
-### V3.5.2 原生窗口
+### 原生窗口
 
 桌面启动、窗口重建和数据库恢复页都不会联网检查应用更新。即使以前开启过自动下载，常驻托盘时也没有更新定时任务。签名构建可在用户主动操作时使用 OneBridge 发布渠道。公开模型目录的同步独立运行。
 
