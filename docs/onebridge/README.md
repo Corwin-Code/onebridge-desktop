@@ -58,7 +58,7 @@ gh pr checks "$sync_branch" --repo Corwin-Code/onebridge-desktop --required --wa
 
 **合并门槛。** 原项目测试和 OneBridge 专项须在同一候选 SHA 上实际执行。全部必需 CI 通过、下列重点回归有通过证据后，才可合并。若等待期间主干前进，在同步分支执行 `git fetch origin && git merge origin/main`，推送后按新的候选 SHA 重验。合并后按 PR 的合并 SHA 回读 `main` 的 `push` 运行，记录最终结论及失败作业链接。
 
-- **原项目与双平台 CI。** 核对 `CI gate` 汇总的实际执行作业，并检查 `verify (macos-15-intel)` 和 `verify (windows-2022)` 都完成了原生与前端测试。记录 Provider 切换、备份和更新器所受的影响。路径过滤跳过的相关用例须在同一候选提交补跑。[原项目 CI](../../.github/workflows/ci.yml) · [双平台专项](../../.github/workflows/onebridge-candidate.yml)
+- **原项目与双平台 CI。** 核对 `CI gate` 汇总的实际执行作业，并检查 `verify (macos-15)` 和 `verify (windows-2022)` 都完成了原生与前端测试。Intel 机型的 macOS 作业只在每晚定时和手动运行时执行，不参与合并门槛。记录 Provider 切换、备份和更新器所受的影响。路径过滤跳过的相关用例须在同一候选提交补跑。[原项目 CI](../../.github/workflows/ci.yml) · [双平台专项](../../.github/workflows/onebridge-candidate.yml)
 - **配置原子写入与按字段恢复。** 在隔离的测试账户接管 Claude 和 Codex，模拟写入失败，检查原配置完整可读。接管后修改一个非托管字段，恢复时应保留用户改动、还原托管字段。用户改动过托管字段时应报告冲突并保留文件。当前托管适配器按整份文件摘要判定冲突，已有整文件回滚用例。冲突态的断开保留当前文件并撤销设备 Key，不还原托管字段。按字段恢复须单独记录实测结果，缺覆盖时在同步 PR 标明缺口。[托管写入与恢复实现](../../src-tauri/src/onebridge/managed.rs)
 - **钥匙串隔离与脱敏。** 在 macOS 钥匙串和 Windows 凭据管理器分别验证 OneBridge 与 CC-Switch 的凭据命名空间，用合成设备 Key 检查 SQLite／WAL、备份、导出、同步、日志与诊断包。恢复或卸载后复查原版凭据仍可用。[系统凭据实现](../../src-tauri/src/onebridge/vault.rs) · [脱敏回归](../../src-tauri/src/onebridge/mod.rs)
 
