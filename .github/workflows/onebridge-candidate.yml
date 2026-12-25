@@ -4,7 +4,7 @@ on:
     branches: [main]
   push:
     branches: [main]
-  # 每晚一次：Intel 机型的 macOS 验证只在这里和手动运行时执行，见 verify 的矩阵。
+  # 每晚一次：macOS 的验证（Apple 芯片和 Intel）只在这里和手动运行时执行，见 verify 的矩阵。
   schedule:
     - cron: "11 20 * * *" # 每天 04:11（北京时间）
   workflow_dispatch:
@@ -39,9 +39,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # PR 和 push 的 macOS 用 Apple 芯片的 macos-15，它和 windows-2022 是合并前必过的两项。
-        # macos-15-intel 的托管机器会长时间分配不到，只在每晚定时和手动运行时加入。
-        os: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '["macos-15","macos-15-intel","windows-2022"]' || '["macos-15","windows-2022"]') }}
+        # PR 和 push 只跑 windows-2022，它是合并前必过的一项。
+        # 托管的 macOS 机器（macos-15 和 macos-15-intel）会长时间分配不到，作业排队 15 分钟后被取消，
+        # 所以两种 macOS 只在每晚定时和手动运行时加入。PR 上的 macOS 原生测试仍由 ci.yml 的 Backend Checks 执行。
+        os: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '["macos-15","macos-15-intel","windows-2022"]' || '["windows-2022"]') }}
     runs-on: ${{ matrix.os }}
     env:
       CARGO_INCREMENTAL: '0'

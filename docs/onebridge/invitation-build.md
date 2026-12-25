@@ -14,7 +14,7 @@ GitHub 普通候选检查还会在 macOS 构建调试应用，检查标识、深
 
 ## 签名候选包
 
-发版前先确认 `main` 上最近一次每晚定时运行里，`Backend Checks (macos-15-intel)` 和 `verify (macos-15-intel)` 都通过；托管的 Intel 机器分配不到时，手动重跑到通过为止。[原项目 CI](../../.github/workflows/ci.yml) · [双平台专项](../../.github/workflows/onebridge-candidate.yml)
+发版前先确认 `main` 上最近一次每晚定时运行里，`Backend Checks (macos-15-intel)`、`verify (macos-15)` 和 `verify (macos-15-intel)` 都通过；托管的 macOS 机器分配不到时，手动重跑到通过为止。[原项目 CI](../../.github/workflows/ci.yml) · [双平台专项](../../.github/workflows/onebridge-candidate.yml)
 
 在[桌面发布工作流](../../.github/workflows/release.yml)手动演练签名与公证。内部未签名预览需显式勾选 `allow_unsigned_preview`。手动运行只上传 Actions Artifact。正式发布、双平台凭据与可选更新签名详见[签名与发布](../release-signing-setup.md)。
 
