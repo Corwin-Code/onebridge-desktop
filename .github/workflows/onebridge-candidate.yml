@@ -4,11 +4,15 @@ on:
     branches: [main]
   push:
     branches: [main]
+  # 每晚一次：macOS 的验证（Apple 芯片和 Intel）只在这里和手动运行时执行，见 verify 的矩阵。
+  schedule:
+    - cron: "11 20 * * *" # 每天 04:11（北京时间）
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: onebridge-candidate-${{ github.event.pull_request.number || github.ref }}
+  # 定时和手动运行各自成组，不与 main 上的 push 运行互相取消。
+  group: onebridge-candidate-${{ github.event.pull_request.number || format('{0}-{1}', github.event_name, github.ref) }}
   cancel-in-progress: true
 jobs:
   release-checks:
@@ -35,7 +39,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15-intel, windows-2022]
+        # PR 和 push 只跑 windows-2022，它是合并前必过的一项。
+        # 托管的 macOS 机器（macos-15 和 macos-15-intel）会长时间分配不到，作业排队 15 分钟后被取消，
+        # 所以两种 macOS 只在每晚定时和手动运行时加入。PR 上的 macOS 原生测试仍由 ci.yml 的 Backend Checks 执行。
+        os: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '["macos-15","macos-15-intel","windows-2022"]' || '["windows-2022"]') }}
     runs-on: ${{ matrix.os }}
     env:
       CARGO_INCREMENTAL: '0'

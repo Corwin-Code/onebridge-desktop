@@ -122,6 +122,8 @@ pub(super) fn private_write(path: &Path, data: &[u8]) -> Result<(), String> {
     }
     Ok(())
 }
+// Conflicts the user can resolve are reported as stable codes. The webview
+// owns their wording.
 fn patched(
     tool: Tool,
     old: Option<&[u8]>,
@@ -133,7 +135,7 @@ fn patched(
         return Err("设备凭据格式无效".into());
     }
     if old.is_some_and(super::contains_key) {
-        return Err("已有托管配置，请先恢复或吊销原绑定".into());
+        return Err("device_key_present".into());
     }
     match tool {
         Tool::ClaudeCode => {
@@ -141,7 +143,7 @@ fn patched(
                 .map_err(|_| "Claude 配置 JSON 无效")?;
             let top = obj.as_object_mut().ok_or("Claude 配置应为对象")?;
             if top.contains_key("apiKeyHelper") {
-                return Err("Claude 配置启用了 apiKeyHelper，请先确认凭据冲突".into());
+                return Err("claude_api_key_helper".into());
             }
             let env = top
                 .entry("env")
@@ -179,7 +181,7 @@ fn patched(
                 .iter()
                 .any(|entry| entry["id"].as_str() == Some(model))
             {
-                return Err("同一模型已存在，请先核对 WorkBuddy 自定义模型".into());
+                return Err("workbuddy_model_exists".into());
             }
             models.push(json!({"id":model, "name":format!("OneBridge · {model}"), "vendor":"OpenAI",
                 "url":format!("{origin}/v1/chat/completions"), "apiKey":key, "supportsToolCall":true, "supportsImages":false}));
@@ -200,7 +202,7 @@ fn patched(
                 .parse::<DocumentMut>()
                 .map_err(|_| "Codex 配置 TOML 无效")?;
             if doc.contains_key("profile") {
-                return Err("Codex 指定了活动 profile，请先确认覆盖关系".into());
+                return Err("codex_active_profile".into());
             }
             let providers = doc
                 .entry("model_providers")
@@ -208,7 +210,7 @@ fn patched(
                 .as_table_mut()
                 .ok_or("model_providers 格式无效")?;
             if providers.contains_key("onebridge") {
-                return Err("Codex 已有 onebridge Provider，请先确认来源".into());
+                return Err("codex_provider_exists".into());
             }
             let mut p = Table::new();
             p["name"] = value("OneBridge");
@@ -299,7 +301,7 @@ pub(super) fn install(
 pub(super) fn actual_key(j: &Journal, tool: Tool) -> Result<String, String> {
     let raw = contents(&j.path)?.ok_or("CLI 配置不存在")?;
     if digest(&raw) != j.installed {
-        return Err("CLI 配置已被外部修改".into());
+        return Err("config_modified".into());
     }
     let value = match tool {
         Tool::ClaudeCode => serde_json::from_slice::<Value>(&raw)
@@ -332,7 +334,7 @@ pub(super) fn restore(j: &Journal) -> Result<(), String> {
         return Ok(());
     }
     if current.as_deref().map(digest).as_ref() != Some(&j.installed) {
-        return Err("配置已被外部修改，请保留当前文件并核对差异".into());
+        return Err("config_modified".into());
     }
     match &j.original {
         Some(b) => private_write(&j.path, b),

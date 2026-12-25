@@ -101,8 +101,8 @@ function ToolCard({ d, tool }: { d: Desktop; tool: Tool }) {
             {d.workspace[tool]?.conflict && (
               <p className="v-orange">
                 {t(
-                  "配置已发生变化，请核对本机文件。",
-                  "Configuration changed. Review the local file.",
+                  "配置在接通后被修改过。断开时将保留当前文件，只撤销设备密钥。",
+                  "Configuration changed after connecting. Disconnecting keeps the file and only revokes the device key.",
                 )}
               </p>
             )}

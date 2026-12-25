@@ -4,6 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 
 import { usePreferences } from "./onebridge/Preferences";
 import { translate } from "./onebridge/locale";
+import i18n from "@/i18n";
 import { settingsApi } from "@/lib/api/settings";
 import { refreshModels, usePublicCatalog } from "@/lib/onebridgeCatalog";
 import { subscribeWindowFocus } from "@/lib/windowActivity";
@@ -165,8 +166,65 @@ export function useCopy() {
   const { i18n } = useTranslation();
   return (zh: string, english: string) => translate(i18n.language, zh, english);
 }
+// Codes the native layer and the gateway use for conflicts a user can resolve.
+// Each is a fixed identifier, so it is safe to explain.
+const reasons = new Map<string, [string, string]>([
+  [
+    "config_modified",
+    [
+      "本机配置在接通后被修改过，请先断开此工具",
+      "The local configuration changed after connecting. Disconnect this tool first.",
+    ],
+  ],
+  [
+    "device_key_present",
+    [
+      "配置里仍有 OneBridge 设备密钥，请先移除，或在「设置」的配置快照中恢复",
+      "This file still holds a OneBridge device key. Remove it, or restore a snapshot under Settings.",
+    ],
+  ],
+  [
+    "claude_api_key_helper",
+    [
+      "Claude 配置启用了 apiKeyHelper，请先移除再接通",
+      "Claude settings use apiKeyHelper. Remove it before connecting.",
+    ],
+  ],
+  [
+    "codex_active_profile",
+    [
+      "Codex 配置指定了 profile，请先移除再接通",
+      "Codex config selects a profile. Remove it before connecting.",
+    ],
+  ],
+  [
+    "codex_provider_exists",
+    [
+      "Codex 配置里已有名为 onebridge 的 Provider，请先改名或移除",
+      "Codex config already has a provider named onebridge. Rename or remove it first.",
+    ],
+  ],
+  [
+    "workbuddy_model_exists",
+    [
+      "WorkBuddy 里已有同名的自定义模型，请先移除或换一个模型",
+      "WorkBuddy already has a custom model with this ID. Remove it or choose another model.",
+    ],
+  ],
+  ...["binding_exists", "binding_changed", "idempotency_conflict"].map(
+    (reason): [string, [string, string]] => [
+      reason,
+      [
+        "此工具的设备绑定刚刚发生变化，请稍后重试",
+        "This tool’s device binding just changed. Try again shortly.",
+      ],
+    ],
+  ),
+]);
 export function friendlyError(e: unknown) {
   const msg = e instanceof Error ? e.message : String(e);
+  const known = reasons.get(msg);
+  if (known) return translate(i18n.language, known[0], known[1]);
   // Native errors may contain paths, server diagnostics or sensitive material.
   if (
     /^(?:请|配置|本机|当前|系统|暂|未找到|快照|设备|连接|模型|此|无法|输入|验证码|登录|该|所选)[\u3400-\u9fff，。！、 ]{1,64}$/u.test(
@@ -394,12 +452,39 @@ export function useDesktop() {
         );
     });
   }
-  async function detach(tool: Tool) {
-    const r = await call<{ revoked: boolean }>("restore", { tool });
-    if (!r.revoked) throw Error("配置已恢复，设备尚未撤销，请联网后重试");
+  async function detach(tool: Tool, keep = false) {
+    const r = await call<{ restored: boolean; revoked: boolean }>("restore", {
+      tool,
+      keep_modified: keep,
+    });
+    if (!r.revoked)
+      throw Error(
+        r.restored
+          ? "配置已恢复，设备尚未撤销，请联网后重试"
+          : "设备尚未撤销，请联网后重试",
+      );
     setLatency((prev) => ({ ...prev, [tool]: undefined }));
+    if (!r.restored)
+      notify(
+        t(
+          "设备密钥已撤销，本机文件保持原样",
+          "Device key revoked. The local file was left as it is.",
+        ),
+      );
   }
   function disconnect(tool: Tool) {
+    // A file changed since takeover cannot be put back, and the key must
+    // still be revocable from this machine.
+    if (workspace[tool]?.conflict)
+      return confirm(
+        t("断开接管", "Disconnect") + " · " + compact[tool],
+        t(
+          "本机配置在接通后被修改过，无法自动恢复。继续将保留当前文件，只撤销此工具的设备密钥。文件里的 OneBridge 配置随之失效，重新接通前需要移除，或在「设置」的配置快照中恢复。",
+          "The local configuration changed after connecting and cannot be restored automatically. Continuing keeps the current file and only revokes this tool’s device key. The OneBridge settings left in the file stop working. Remove them before reconnecting, or restore a snapshot under Settings.",
+        ),
+        t("保留文件并撤销", "Keep file and revoke"),
+        () => detach(tool, true),
+      );
     confirm(
       t("断开接管", "Disconnect") + " · " + compact[tool],
       t(

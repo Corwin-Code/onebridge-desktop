@@ -2,6 +2,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   formatUnits,
+  friendlyError,
   tools,
   useDesktop,
 } from "@/components/OneBridgeExperience";
@@ -140,5 +141,70 @@ describe("OneBridge desktop", () => {
     expect(
       invoke.mock.calls.some((c) => c[1].request.action === "takeover"),
     ).toBe(false);
+  });
+  it("explains named conflicts and keeps other native text private", () => {
+    const generic = friendlyError(Error("secret diagnostic /Users/someone"));
+    expect(generic).not.toContain("secret");
+    expect(friendlyError("toString")).toBe(generic);
+    expect(friendlyError(Error("claude_api_key_helper"))).toContain(
+      "apiKeyHelper",
+    );
+    expect(friendlyError("device_key_present")).toContain("设备密钥");
+    expect(friendlyError("config_modified")).not.toBe(generic);
+    expect(friendlyError("binding_exists")).toBe(
+      friendlyError("binding_changed"),
+    );
+    expect(friendlyError("binding_changed")).not.toBe(generic);
+  });
+  it("revokes without restoring when the managed file was changed", async () => {
+    const restores: object[] = [];
+    invoke.mockImplementation(async (_, { request: r }) => {
+      switch (r.action) {
+        case "local":
+          return { signed_in: true, claude_code: { managed: true } };
+        case "workspace":
+          return {
+            installation: "local",
+            claude_code: { binding: "held", conflict: true },
+          };
+        case "bindings":
+          return {
+            items: [
+              {
+                installation_id: "local",
+                tool: "claude_code",
+                binding_id: "held",
+                status: "active",
+              },
+            ],
+          };
+        case "summary":
+          return { available_units: "100000000" };
+        case "profile":
+          return { routes: [] };
+        case "environment":
+          return {};
+        case "restore":
+          restores.push(r);
+          return { restored: false, revoked: true };
+        default:
+          throw Error("unexpected " + r.action);
+      }
+    });
+    const { result } = renderHook(useDesktop);
+    await waitFor(() =>
+      expect(result.current.workspace.claude_code?.conflict).toBe(true),
+    );
+    act(() => result.current.disconnect("claude_code"));
+    const modal = result.current.modal;
+    if (modal?.kind !== "confirm") throw Error("no confirmation");
+    expect(modal.label).toBe("保留文件并撤销");
+    await act(async () => {
+      await modal.accept();
+    });
+    expect(restores).toEqual([
+      { action: "restore", tool: "claude_code", keep_modified: true },
+    ]);
+    expect(result.current.message).toContain("本机文件保持原样");
   });
 });

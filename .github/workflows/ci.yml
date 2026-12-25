@@ -5,9 +5,10 @@ on:
     branches: [main]
   push:
     branches: [main]
-  # 每周一次全量：push 到 main 也按路径过滤后，靠它在缓存被淘汰后重新建起来
+  # 每晚一次全量：push 到 main 也按路径过滤后，靠它在缓存被淘汰后重新建起来。
+  # Intel 机型的 macOS 作业只在这里和手动运行时执行，见 backend 的矩阵。
   schedule:
-    - cron: "41 19 * * 0" # 周一 03:41（北京时间）
+    - cron: "41 19 * * *" # 每天 03:41（北京时间）
   workflow_dispatch:
 
 concurrency:
@@ -352,9 +353,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # 固定候选镜像版本，macOS 用 Intel 与开发机的 Apple Silicon 验收互补，
-        # 避免 *-latest 静默滚动引入性能或环境回归。
-        os: [ubuntu-22.04, windows-2025, macos-15-intel]
+        # 固定候选镜像版本，避免 *-latest 静默滚动引入性能或环境回归。
+        # PR 和 push 的 macOS 用 Apple 芯片的 macos-15。macos-15-intel 的托管机器会长时间分配不到，
+        # 排队超时后连带 CI gate 失败，所以只在每晚定时和手动运行时加入，不参与合并门槛。
+        # 正式发版前，最近一次定时运行里的 Intel 作业须为通过。
+        os: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '["ubuntu-22.04","windows-2025","macos-15","macos-15-intel"]' || '["ubuntu-22.04","windows-2025","macos-15"]') }}
     steps:
       - name: Determine backend check scope
         id: scope

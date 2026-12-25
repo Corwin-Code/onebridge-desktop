@@ -204,6 +204,12 @@ pub(crate) fn preview(t: Tool, origin: &str, model: &str) -> Result<Value, Strin
     Ok(json!({"text":text,"exists":t.path().is_file()}))
 }
 
+// The checks a takeover would fail on locally, run before the gateway issues a
+// key that would only have to be revoked.
+pub(crate) fn preflight(t: Tool, origin: &str, model: &str) -> Result<(), String> {
+    masked_projection(t, contents(&t.path())?.as_deref(), origin, model).map(|_| ())
+}
+
 // Callers must select only newly managed fields before returning any projection
 // with original content. An existing file can contain unrelated secrets.
 pub(super) fn masked_projection(
@@ -231,7 +237,7 @@ pub(crate) fn reveal(t: Tool) -> Result<Value, String> {
 
 fn check_same(p: &Path, old: &Option<Vec<u8>>) -> Result<(), String> {
     if contents(p)? != *old {
-        return Err("配置已被外部修改，请重新查看".into());
+        return Err("config_modified".into());
     }
     Ok(())
 }
@@ -252,7 +258,7 @@ pub(crate) fn prepare_replace(
     patched(t, j.original.as_deref(), origin, &key, model)?;
     let current = contents(&j.path)?;
     if current.as_deref().map(digest).as_ref() != Some(&j.installed) {
-        return Err("配置已变更".into());
+        return Err("config_modified".into());
     }
     archive(&f, t, &j.path, current.as_deref(), Some(&j), "update", pass)?;
     Ok(j)
@@ -266,7 +272,7 @@ pub(crate) fn replace(
 ) -> Result<(), String> {
     let old = contents(&j.path)?;
     if old.as_deref().map(digest).as_ref() != Some(&j.installed) {
-        return Err("配置已被外部修改，请保留本机文件".into());
+        return Err("config_modified".into());
     }
     let data = patched(t, j.original.as_deref(), next.origin, next.key, next.model)?;
     let f = root();
@@ -398,7 +404,10 @@ fn save_route(
     route: &str,
     pass: &str,
 ) -> Result<Value, String> {
-    archive(f, t, p, old.as_deref(), None, "switch", pass)?;
+    // A file kept after a revoke-only disconnect still names its dead key.
+    // The copy taken before overwriting it leaves the key out.
+    let kept = old.as_deref().map(super::super::redact);
+    archive(f, t, p, kept.as_deref(), None, "switch", pass)?;
     check_same(p, &old)?;
     write_or_clear(p, data)?;
     if let Err(e) = write_json(
@@ -417,6 +426,11 @@ pub(crate) fn switch(t: Tool, id: &str) -> Result<Value, String> {
     }
     let p = t.path();
     let old = contents(&p)?;
+    // Another route is built on top of this file, so a key left in it would
+    // travel along. A snapshot replaces the whole file instead.
+    if old.as_deref().is_some_and(super::super::contains_key) {
+        return Err("device_key_present".into());
+    }
     let pass = password()?;
     let base_file = f.join(format!("{}-original.sealed", t.name()));
     let base = if route(&f, t, old.as_deref())? == "official" {
@@ -717,5 +731,64 @@ mod tests {
         assert_eq!(restored.content.as_deref(), Some(original.as_slice()));
         assert_eq!(restored.meta.route, "onebridge");
         assert!(archive(dir, tool, &path, Some(&installed), None, "switch", pass).is_err());
+    }
+    #[test]
+    fn local_conflicts_are_named_before_a_key_is_issued() {
+        let key = format!("ob_device_{}", "0".repeat(64));
+        let held = format!(r#"{{"env":{{"ANTHROPIC_AUTH_TOKEN":"{key}"}}}}"#);
+        for (t, file, code) in [
+            (
+                Tool::ClaudeCode,
+                r#"{"apiKeyHelper":"~/bin/key.sh"}"#,
+                "claude_api_key_helper",
+            ),
+            (Tool::ClaudeCode, held.as_str(), "device_key_present"),
+            (Tool::CodexCli, "profile = 'work'\n", "codex_active_profile"),
+            (
+                Tool::CodexCli,
+                "[model_providers.onebridge]\nname = 'mine'\n",
+                "codex_provider_exists",
+            ),
+            (
+                Tool::WorkBuddy,
+                r#"{"models":[{"id":"test-model"}]}"#,
+                "workbuddy_model_exists",
+            ),
+        ] {
+            let refused = masked_projection(
+                t,
+                Some(file.as_bytes()),
+                "https://test.invalid",
+                "test-model",
+            );
+            assert_eq!(refused.unwrap_err(), code);
+        }
+    }
+    #[test]
+    fn a_snapshot_replaces_a_file_that_kept_a_revoked_key() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        let path = dir.join("settings.json");
+        let pass = "only a test";
+        let key = format!("ob_device_{}", "0".repeat(64));
+        let kept = format!(r#"{{"env":{{"ANTHROPIC_AUTH_TOKEN":"{key}","MINE":"edit"}}}}"#);
+        fs::write(&path, &kept).unwrap();
+        let before = br#"{"env":{"KEEP":"yes"}}"#;
+        save_route(
+            dir,
+            Tool::ClaudeCode,
+            &path,
+            Some(kept.into_bytes()),
+            Some(before),
+            "official",
+            pass,
+        )
+        .unwrap();
+        assert_eq!(fs::read(&path).unwrap(), before);
+        let meta = snapshots(dir).unwrap().remove(0);
+        let copy: FileCopy = decrypt(&copy_path(dir, meta.id), pass).unwrap();
+        let saved = copy.content.unwrap();
+        assert!(!super::super::super::contains_key(&saved));
+        assert!(String::from_utf8(saved).unwrap().contains("MINE"));
     }
 }
