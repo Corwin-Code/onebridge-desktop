@@ -1,21 +1,21 @@
 {
-  "version": "0.1.0-draft.4",
+  "version": "0.1.0-draft.6",
   "openapi": "3.1.1",
   "repository": "Corwin-Code/onebridge-server",
-  "commit": "de51d47ad1a31e7d630ed69ea3077e569031da1f",
-  "path": "contracts/onebridge/v1/draft.4/openapi.json",
-  "sha256": "ea28052da715b37c97cfa8c9ed03fc3474efbc92cad864ee016d094133fb4f78",
+  "commit": "70dfca2a1e2b9782ecedd2d0ffcf9bb089f37d8f",
+  "path": "contracts/onebridge/v1/draft.6/openapi.json",
+  "sha256": "dc19ef8a95dbb055e2deca11aeb01523eed7c319a415abe0d9461aae88047ea9",
   "desktop_auth": {
-    "version": "0.1.0-draft.3",
+    "version": "0.1.0-draft.6",
     "openapi": "3.1.1",
-    "path": "contracts/onebridge/v1/draft.3/openapi.json",
-    "sha256": "464bf1e01ca76d89f928920cf09928db9eafd878219b7df93d5ec9a81e83f0d1"
+    "path": "contracts/onebridge/v1/draft.6/openapi.json",
+    "sha256": "dc19ef8a95dbb055e2deca11aeb01523eed7c319a415abe0d9461aae88047ea9"
   },
   "model_catalog": {
-    "version": "1.1.0",
+    "version": "2.1.0",
     "openapi": "3.1.1",
     "path": "contracts/onebridge/model-catalog.openapi.json",
-    "sha256": "1f6e63577996d7789e42a49426b6ef04d7525e15a63f0f35ac4e93c3ae651706"
+    "sha256": "d617d95009a985a6ca23cb0de841678256c9734d49c20a295b44d6e2ca6554db"
   },
   "legacy": {
     "version": "0.1.0-draft.2",

@@ -8,6 +8,8 @@
     "resend": "Отправить снова",
     "providerLogin": "Войти через {{provider}}",
     "browserPending": "Завершите вход в системном браузере и вернитесь в OneBridge.",
+    "browserLogin": "Войти через браузер",
+    "browserOnly": "Перед входом нужно подтвердить, что вы не робот. Войдите через браузер.",
     "themeLight": "Светлая",
     "themeDark": "Тёмная",
     "codexShared": "Codex (CLI и приложение)",

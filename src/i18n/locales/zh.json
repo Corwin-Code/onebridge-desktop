@@ -8,6 +8,8 @@
     "resend": "重新发送",
     "providerLogin": "{{provider}} 登录",
     "browserPending": "请在系统浏览器完成授权，再返回 OneBridge。",
+    "browserLogin": "在浏览器中登录",
+    "browserOnly": "登录需要先完成人机验证，请在浏览器中登录。",
     "themeLight": "浅色",
     "themeDark": "深色",
     "codexShared": "Codex（CLI / 桌面端通用）",

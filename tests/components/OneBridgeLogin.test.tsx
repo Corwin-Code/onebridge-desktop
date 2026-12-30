@@ -17,18 +17,28 @@ beforeEach(async () => {
   mocks.listen.mockReset().mockResolvedValue(() => {});
   mocks.invoke.mockReset();
 });
+const forms = {
+  email_code: true,
+  password: true,
+  oauth_providers: ["github", "google"],
+};
+// What a site that asks for a human verification offers a native window.
+const browserOnly = {
+  email_code: false,
+  password: false,
+  oauth_providers: [],
+  browser_login: true,
+};
+const pending = "请在系统浏览器完成授权，再返回 OneBridge。";
 function prepare(
   oauthResult: () => object | null = () => null,
   require2fa = false,
+  methods: () => object = () => forms,
 ) {
   mocks.invoke.mockImplementation(async (_cmd, { request: r }) => {
     switch (r.action) {
       case "auth_methods":
-        return {
-          email_code: true,
-          password: true,
-          oauth_providers: ["github", "google"],
-        };
+        return methods();
       case "auth_result":
         return oauthResult();
       case "email_send":
@@ -109,7 +119,7 @@ describe("desktop sign-in", () => {
       });
       await waitFor(() => expect(button).toBeEnabled());
       fireEvent.click(button);
-      await screen.findByText("请在系统浏览器完成授权，再返回 OneBridge。");
+      await screen.findByText(pending);
       expect(mocks.invoke).toHaveBeenCalledWith("onebridge_action", {
         request: {
           action: "oauth_start",
@@ -129,5 +139,114 @@ describe("desktop sign-in", () => {
     render(<OneBridgeLogin requiresSecondFactor={false} onLogin={vi.fn()} />);
     await screen.findByLabelText("动态验证码");
     expect(screen.queryByRole("tab")).toBeNull();
+  });
+  it("leaves only the browser on a site that asks for a human verification", async () => {
+    let returned = false;
+    prepare(
+      () => (returned ? { challenge: true } : null),
+      false,
+      () => browserOnly,
+    );
+    const done = vi.fn();
+    render(<OneBridgeLogin requiresSecondFactor={false} onLogin={done} />);
+    const open = await screen.findByRole("button", { name: "在浏览器中登录" });
+    screen.getByText("登录需要先完成人机验证，请在浏览器中登录。");
+    expect(screen.queryByRole("tab")).toBeNull();
+    expect(screen.getByLabelText("邮箱")).not.toBeVisible();
+    expect(screen.queryByRole("button", { name: "GitHub 登录" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Google 登录" })).toBeNull();
+    fireEvent.click(open);
+    await screen.findByText(pending);
+    expect(mocks.invoke).toHaveBeenCalledWith("onebridge_action", {
+      request: { action: "oauth_start", provider: "browser", invitation: null },
+    });
+    // The account that approved in the browser has a second factor.
+    returned = true;
+    await act(async () => {
+      await mocks.listen.mock.calls[0][1]();
+    });
+    const totp = await screen.findByLabelText("动态验证码");
+    expect(totp).toBeVisible();
+    expect(screen.queryByRole("button", { name: "在浏览器中登录" })).toBeNull();
+    fireEvent.change(totp, { target: { value: "123456" } });
+    fireEvent.click(screen.getByRole("button", { name: "验证" }));
+    await waitFor(() => expect(done).toHaveBeenCalledTimes(1));
+  });
+  it("offers the browser beside the forms, and keeps the invitation for the site to ask", async () => {
+    prepare(undefined, false, () => ({
+      ...forms,
+      browser_login: true,
+      invitation_required_for_registration: true,
+    }));
+    render(<OneBridgeLogin requiresSecondFactor={false} onLogin={vi.fn()} />);
+    const open = await screen.findByRole("button", { name: "在浏览器中登录" });
+    expect(screen.getAllByRole("tab")).toHaveLength(2);
+    expect(screen.getByLabelText("邮箱")).toBeVisible();
+    fireEvent.change(screen.getByLabelText("新用户邀请码"), {
+      target: { value: "fixture-invitation" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "GitHub 登录" }));
+    await screen.findByText(pending);
+    expect(mocks.invoke).toHaveBeenCalledWith("onebridge_action", {
+      request: {
+        action: "oauth_start",
+        provider: "github",
+        invitation: "fixture-invitation",
+      },
+    });
+    fireEvent.click(open);
+    await waitFor(() =>
+      expect(mocks.invoke).toHaveBeenCalledWith("onebridge_action", {
+        request: {
+          action: "oauth_start",
+          provider: "browser",
+          invitation: null,
+        },
+      }),
+    );
+  });
+  it("closes the password form on a site that takes none", async () => {
+    prepare(undefined, false, () => ({
+      ...forms,
+      password: false,
+      browser_login: true,
+    }));
+    render(<OneBridgeLogin requiresSecondFactor={false} onLogin={vi.fn()} />);
+    await screen.findByRole("button", { name: "在浏览器中登录" });
+    expect(screen.getByRole("tab", { name: "账号密码登录" })).toBeDisabled();
+    expect(
+      screen.getByRole("tab", { name: "邮箱验证码登录 / 注册" }),
+    ).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("button", { name: "发送验证码" })).toBeEnabled();
+  });
+  it("turns to the browser when a form is refused for want of a verification", async () => {
+    // The site switched the verification on after this window had read
+    // what it offers.
+    let verifying = false;
+    prepare(undefined, false, () =>
+      verifying ? browserOnly : { ...forms, browser_login: true },
+    );
+    const answer = mocks.invoke.getMockImplementation()!;
+    mocks.invoke.mockImplementation(async (cmd, args) => {
+      if (args.request.action !== "email_send") return answer(cmd, args);
+      verifying = true;
+      // Native code rejects with the bare reason of the gateway.
+      return Promise.reject("browser_verification_required");
+    });
+    render(<OneBridgeLogin requiresSecondFactor={false} onLogin={vi.fn()} />);
+    const send = await screen.findByRole("button", { name: "发送验证码" });
+    await waitFor(() => expect(send).toBeEnabled());
+    fireEvent.change(screen.getByLabelText("邮箱"), {
+      target: { value: "person@example.test" },
+    });
+    fireEvent.click(send);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "登录需要先完成人机验证，请在浏览器中登录",
+    );
+    await waitFor(() => expect(screen.queryByRole("tab")).toBeNull());
+    expect(screen.getByLabelText("邮箱")).not.toBeVisible();
+    expect(
+      screen.getByRole("button", { name: "在浏览器中登录" }),
+    ).toBeEnabled();
   });
 });

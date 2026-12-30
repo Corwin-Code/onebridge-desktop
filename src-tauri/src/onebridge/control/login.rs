@@ -12,6 +12,11 @@ use tokio::sync::Mutex;
 const REDIRECT: &str = "onebridge://auth/callback";
 const AUTHORIZE: &str = "/api/v1/client/auth/oauth/authorize?ticket=";
 const SLOT: &str = "oauth-pending";
+// Signing in through the site itself: the browser signs in there by whatever
+// the site offers, a human verification included, and the account approves
+// this desktop. It is the one way in while the site asks for a verification
+// that a native window cannot show.
+const BROWSER: &str = "browser";
 static RESULT: Mutex<Option<Result<Value, String>>> = Mutex::const_new(None);
 
 #[derive(Serialize, Deserialize)]
@@ -45,7 +50,10 @@ fn challenge(verifier: &str) -> String {
     URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()))
 }
 pub(super) async fn methods() -> Result<Value, String> {
-    match Api::new()?
+    read_methods(&Api::new()?).await
+}
+async fn read_methods(api: &Api) -> Result<Value, String> {
+    match api
         .send(Method::GET, "/api/v1/client/auth/methods", None, None, None)
         .await
     {
@@ -79,9 +87,12 @@ pub(super) async fn start(
     provider: String,
     invitation: Option<String>,
 ) -> Result<Value, String> {
-    if provider != "github" && provider != "google" {
+    if !matches!(provider.as_str(), "github" | "google" | BROWSER) {
         return Err("登录方式无效".into());
     }
+    // The browser signs in to an account of the site, and the site asks a new
+    // account for its invitation there.
+    let invitation = invitation.filter(|_| provider != BROWSER);
     let api = Api::new()?;
     let mut pending = Pending {
         provider,
@@ -105,11 +116,7 @@ pub(super) async fn start(
     if !path.strip_prefix(AUTHORIZE).is_some_and(nonce) {
         return Err("网关授权地址无效".into());
     }
-    let ttl = reply["expires_in"]
-        .as_u64()
-        .filter(|&n| n > 0 && n <= 300)
-        .ok_or("登录有效期无效")?;
-    pending.expires = now()? + ttl + 60;
+    pending.expires = now()? + lifetime(&reply)?;
     vault::put(
         SLOT,
         &serde_json::to_string(&pending).map_err(|_| "登录状态无效")?,
@@ -120,6 +127,19 @@ pub(super) async fn start(
         return Err("无法打开系统默认浏览器".into());
     }
     Ok(Value::Null)
+}
+// How long to wait for the deep link. `expires_in` only says how long the
+// ticket can still be opened. `completes_in` covers what follows as well: the
+// provider, or signing in to the site and approving this desktop.
+fn lifetime(reply: &Value) -> Result<u64, String> {
+    let open = reply["expires_in"]
+        .as_u64()
+        .filter(|&n| n > 0 && n <= 300)
+        .ok_or("登录有效期无效")?;
+    reply["completes_in"]
+        .as_u64()
+        .filter(|&n| n >= open && n <= 3600)
+        .ok_or_else(|| "登录有效期无效".into())
 }
 enum Outcome {
     Code(String),
@@ -237,5 +257,100 @@ mod tests {
             assert!(callback(&raw).is_none());
         }
         assert!(nonce(&random().unwrap()));
+    }
+
+    #[test]
+    fn a_sign_in_waits_as_long_as_the_gateway_allows() {
+        // A browser sign-in: five minutes to open the ticket, sixteen in all.
+        assert_eq!(
+            lifetime(&json!({"expires_in":300,"completes_in":960})),
+            Ok(960)
+        );
+        assert_eq!(
+            lifetime(&json!({"expires_in":300,"completes_in":660})),
+            Ok(660)
+        );
+        for reply in [
+            json!({"expires_in":300}),
+            json!({"expires_in":300,"completes_in":299}),
+            json!({"expires_in":300,"completes_in":3601}),
+            json!({"expires_in":300,"completes_in":"960"}),
+            json!({"expires_in":0,"completes_in":960}),
+            json!({"expires_in":301,"completes_in":960}),
+            json!({"completes_in":960}),
+        ] {
+            assert!(lifetime(&reply).is_err(), "{reply}");
+        }
+    }
+
+    // The gateway answers a desktop by the contract it names. This one names
+    // the locked contract and reads what that contract adds.
+    #[tokio::test]
+    async fn sign_in_methods_follow_the_locked_contract() {
+        use axum::{http::HeaderMap, http::StatusCode, routing::get, Json, Router};
+        const PATH: &str = "/api/v1/client/auth/methods";
+        async fn serve(router: Router) -> (Api, tokio::task::JoinHandle<()>) {
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let base = format!("http://{}", listener.local_addr().unwrap());
+            let task = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+            let http = reqwest::Client::builder()
+                .no_proxy()
+                .timeout(std::time::Duration::from_secs(5))
+                .build()
+                .unwrap();
+            (Api { base, http }, task)
+        }
+
+        // A site that asks for a human verification leaves a native window
+        // nothing of its own, and offers the browser.
+        let (api, task) = serve(Router::new().route(
+            PATH,
+            get(|headers: HeaderMap| async move {
+                let named = headers["OneBridge-Contract"].to_str().unwrap().to_owned();
+                assert_eq!(named, "0.1.0-draft.6");
+                Json(json!({"code":0,"data":{
+                    "auth_contract_version":named,"email_code":false,"password":false,
+                    "oauth_providers":[],"verified_email_code":true,"browser_login":true,
+                    "invitation_required_for_registration":false
+                }}))
+            }),
+        ))
+        .await;
+        let methods = read_methods(&api).await.unwrap();
+        task.abort();
+        assert_eq!(methods["browser_login"], true);
+        assert_eq!(methods["email_code"], false);
+        assert_eq!(methods["password"], false);
+
+        // A gateway that answers with an earlier sign-in contract is not one
+        // this build can sign in to.
+        let (api, task) = serve(Router::new().route(
+            PATH,
+            get(|| async {
+                Json(json!({"code":0,"data":{
+                    "auth_contract_version":"0.1.0-draft.3","email_code":true,"password":true,
+                    "oauth_providers":["github"]
+                }}))
+            }),
+        ))
+        .await;
+        assert_eq!(read_methods(&api).await, Err("不兼容的登录契约".to_owned()));
+        task.abort();
+
+        // A gateway without the endpoint still takes a password.
+        let (api, task) = serve(Router::new().route(
+            PATH,
+            get(|| async {
+                (
+                    StatusCode::NOT_FOUND,
+                    Json(json!({"code":404,"message":"not found"})),
+                )
+            }),
+        ))
+        .await;
+        let methods = read_methods(&api).await.unwrap();
+        task.abort();
+        assert_eq!(methods["password"], true);
+        assert!(methods["browser_login"].is_null());
     }
 }

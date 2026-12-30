@@ -8,6 +8,8 @@
     "resend": "Resend",
     "providerLogin": "Sign in with {{provider}}",
     "browserPending": "Complete authorization in your system browser, then return to OneBridge.",
+    "browserLogin": "Sign in with your browser",
+    "browserOnly": "Signing in needs a human verification first. Please sign in with your browser.",
     "themeLight": "Light",
     "themeDark": "Dark",
     "codexShared": "Codex (CLI and desktop)",
