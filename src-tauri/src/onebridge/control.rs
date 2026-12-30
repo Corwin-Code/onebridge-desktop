@@ -969,7 +969,7 @@ mod contract_tests {
         let base = format!("http://{}", listener.local_addr().unwrap());
         let server = Router::new().route("/api/v1/client/profile", get(|headers: HeaderMap| async move {
             let version = headers["OneBridge-Contract"].to_str().unwrap();
-            assert_eq!(version, "0.1.0-draft.4");
+            assert_eq!(version, "0.1.0-draft.6");
             Json(json!({"code":0,"data":{
                 "contract_version":version,"credit_scale":8,"credit_currency":"CNY",
                 "routes":[{"model":"a","tool":"claude_code"},{"model":"b","tool":"codex_cli"},{"model":"b","tool":"workbuddy"}]

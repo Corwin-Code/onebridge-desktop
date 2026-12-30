@@ -8,6 +8,8 @@
     "resend": "다시 보내기",
     "providerLogin": "{{provider}} 로그인",
     "browserPending": "시스템 브라우저에서 인증한 후 OneBridge로 돌아오세요.",
+    "browserLogin": "브라우저에서 로그인",
+    "browserOnly": "로그인하려면 먼저 사람 인증이 필요합니다. 브라우저에서 로그인해 주세요.",
     "themeLight": "밝게",
     "themeDark": "어둡게",
     "codexShared": "Codex (CLI 및 데스크톱 공용)",

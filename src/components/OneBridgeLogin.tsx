@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { friendlyError } from "./OneBridgeExperience";
-import { Github } from "lucide-react";
+import { Github, Globe } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -10,6 +10,10 @@ type Methods = {
   password: boolean;
   oauth_providers: string[];
   invitation_required_for_registration?: boolean;
+  // The three above say what this window can do by itself. A site that asks
+  // for a human verification, which only its own pages can show, turns them
+  // off and leaves the browser.
+  browser_login?: boolean;
 };
 type Challenge = { challenge: boolean };
 type Sent = {
@@ -19,6 +23,9 @@ type Sent = {
 };
 const request = <T,>(action: string, fields: object = {}) =>
   invoke<T>("onebridge_action", { request: { action, ...fields } });
+// The gateway's refusal of a native form while the site asks for a human
+// verification.
+const verificationRequired = "browser_verification_required";
 const field = "block w-full rounded border bg-background px-3 py-2";
 const button =
   "rounded-md border px-3 py-2 text-sm hover:bg-muted disabled:opacity-50";
@@ -47,6 +54,12 @@ export function OneBridgeLogin({
     [browser, setBrowser] = useState(false);
   const [retry, setRetry] = useState(0);
   const countdown = Math.max(0, Math.ceil((resendAt - clock) / 1000));
+  // No form of this window can sign in, and the browser can.
+  const browserOnly =
+    !!methods?.browser_login && !methods.email_code && !methods.password;
+  const providers = ["github", "google"].filter(
+    (provider) => !browserOnly || methods?.oauth_providers.includes(provider),
+  );
 
   useEffect(() => {
     let active = true;
@@ -123,9 +136,19 @@ export function OneBridgeLogin({
       await action();
     } catch (e) {
       setError(friendlyError(e));
+      // The site began asking for a human verification after this window
+      // read what it offers. Read it again, so that the browser is offered.
+      if (String(e instanceof Error ? e.message : e) === verificationRequired)
+        setRetry((n) => n + 1);
     } finally {
       setBusy(false);
     }
+  }
+  function openBrowser(provider: string, invite: string | null) {
+    void run(async () => {
+      await request("oauth_start", { provider, invitation: invite });
+      setBrowser(true);
+    });
   }
   async function send() {
     const data = await request<Sent>("email_send", { email });
@@ -181,7 +204,8 @@ export function OneBridgeLogin({
           {t("onebridge.refresh")}
         </button>
       )}
-      {!second && (
+      {!second && browserOnly && <p>{t("onebridge.browserOnly")}</p>}
+      {!second && !browserOnly && (
         <div role="tablist" aria-label={t("onebridge.login")}>
           <button
             type="button"
@@ -197,7 +221,7 @@ export function OneBridgeLogin({
             type="button"
             role="tab"
             aria-selected={tab === "password"}
-            disabled={busy}
+            disabled={busy || methods?.password === false}
             className={button}
             onClick={() => setTab("password")}
           >
@@ -207,6 +231,7 @@ export function OneBridgeLogin({
       )}
       <form
         className="space-y-3"
+        hidden={!second && browserOnly}
         onSubmit={(e) => {
           e.preventDefault();
           void run(submit);
@@ -284,7 +309,13 @@ export function OneBridgeLogin({
         )}
         <button
           className={button}
-          disabled={busy || (!second && tab === "code" && !methods?.email_code)}
+          disabled={
+            busy ||
+            (!second &&
+              (tab === "code"
+                ? !methods?.email_code
+                : methods?.password === false))
+          }
         >
           {second
             ? t("onebridge.verify")
@@ -306,21 +337,24 @@ export function OneBridgeLogin({
       </form>
       {!second && (
         <div className="ob-oauth flex gap-2">
-          {["github", "google"].map((provider) => (
+          {methods?.browser_login && (
+            <button
+              type="button"
+              className={`${button} ob-browser`}
+              disabled={busy}
+              onClick={() => openBrowser("browser", null)}
+            >
+              <Globe aria-hidden="true" size={16} />
+              {t("onebridge.browserLogin")}
+            </button>
+          )}
+          {providers.map((provider) => (
             <button
               key={provider}
               type="button"
               className={button}
               disabled={busy || !methods?.oauth_providers.includes(provider)}
-              onClick={() =>
-                void run(async () => {
-                  await request("oauth_start", {
-                    provider,
-                    invitation: invitation || null,
-                  });
-                  setBrowser(true);
-                })
-              }
+              onClick={() => openBrowser(provider, invitation || null)}
             >
               {provider === "github" ? (
                 <Github aria-hidden="true" size={16} />

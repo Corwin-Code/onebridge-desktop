@@ -8,6 +8,8 @@
     "resend": "Yeniden gönder",
     "providerLogin": "{{provider}} ile giriş",
     "browserPending": "Sistem tarayıcınızda yetkilendirmeyi tamamlayıp OneBridge’e dönün.",
+    "browserLogin": "Tarayıcıda giriş yap",
+    "browserOnly": "Girişten önce insan doğrulaması gerekiyor. Lütfen tarayıcıda giriş yapın.",
     "themeLight": "Açık",
     "themeDark": "Koyu",
     "codexShared": "Codex (CLI ve masaüstü)",

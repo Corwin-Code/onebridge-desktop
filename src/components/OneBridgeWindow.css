@@ -943,6 +943,10 @@ body,
 .v-dialog .ob-oauth button:hover {
   background: var(--paper);
 }
+/* Signing in through the browser takes a row of its own above the providers. */
+.v-dialog .ob-oauth .ob-browser {
+  grid-column: 1 / -1;
+}
 .ob-google {
   font:
     bold 16px Arial,

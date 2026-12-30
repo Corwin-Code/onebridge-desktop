@@ -170,6 +170,13 @@ export function useCopy() {
 // Each is a fixed identifier, so it is safe to explain.
 const reasons = new Map<string, [string, string]>([
   [
+    "browser_verification_required",
+    [
+      "登录需要先完成人机验证，请在浏览器中登录",
+      "Signing in needs a human verification first. Sign in with your browser.",
+    ],
+  ],
+  [
     "config_modified",
     [
       "本机配置在接通后被修改过，请先断开此工具",

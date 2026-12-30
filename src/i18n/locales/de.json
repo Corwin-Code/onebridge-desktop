@@ -8,6 +8,8 @@
     "resend": "Erneut senden",
     "providerLogin": "Mit {{provider}} anmelden",
     "browserPending": "Schließe die Anmeldung im Systembrowser ab und kehre zu OneBridge zurück.",
+    "browserLogin": "Im Browser anmelden",
+    "browserOnly": "Vor der Anmeldung ist eine Sicherheitsprüfung nötig. Bitte melde dich im Browser an.",
     "themeLight": "Hell",
     "themeDark": "Dunkel",
     "codexShared": "Codex (CLI und Desktop)",

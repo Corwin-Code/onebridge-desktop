@@ -6,7 +6,7 @@
 
 ## 服务端契约
 
-设备接管以契约锁顶层的 draft.4 版本构建请求头和校验账户响应。draft.2 仅保留为旧版快照，桌面认证仍独立使用 draft.3。公开目录使用 model_catalog 1.1.0。账户资料、通知与版本信息采用 account_sync 1.0.0。五个 OpenAPI 3.1.1 快照的提交、路径和摘要由契约锁固定。WorkBuddy 向其原生 Chat Completions 入口发送请求，再由网关转换为 Responses。[契约锁](../../contracts/onebridge/lock.json) · [服务端交接与协议测试](https://github.com/Corwin-Code/onebridge-server/blob/main/docs/onebridge/README.md)
+设备接管和桌面登录都以契约锁顶层的 draft.6 版本构建请求头：账户响应要回显这个版本，登录方式的应答要以它作 `auth_contract_version`，否则桌面拒绝。draft.6 的设备与钱包部分和 draft.5 相同，登录部分增补了经浏览器登录；契约锁的 `desktop_auth` 与顶层指向同一份文件。draft.2 仅保留为旧版快照。公开目录使用 model_catalog 2.1.0，桌面读取其中的输入、缓存读取和输出三项价格。账户资料、通知与版本信息采用 account_sync 1.0.0。各 OpenAPI 3.1.1 快照的提交、路径和摘要由契约锁固定。锁里只有一个提交：把它往前挪时，五项快照的版本和摘要都按那个提交重算，`src/public/window/` 也换成那个提交的窗口构建结果，再跑[原生窗口](#原生窗口)一节末尾的两条比对命令。服务端要先部署含 draft.6 的版本，这一版桌面才能登录和接管：更早的服务端对 draft.6 的请求头回显 draft.2，登录方式应答 draft.3。WorkBuddy 向其原生 Chat Completions 入口发送请求，再由网关转换为 Responses。[契约锁](../../contracts/onebridge/lock.json) · [服务端交接与协议测试](https://github.com/Corwin-Code/onebridge-server/blob/main/docs/onebridge/README.md)
 
 ## 改动入口与 PR 4 验收
 
@@ -16,6 +16,8 @@
 | [原生窗口](../../src/components/OneBridgeWindow.tsx) · [桌面控制](../../src/components/OneBridgeExperience.tsx) | 工作台共四页。「模型与价目」同时提供官方价目与线路管理，旧版偏好不影响入口。账户、设备与快照在侧栏底部的设置中。 |
 | [Claude 配置](../../src-tauri/src/live/project/claude.rs) · [Codex 配置](../../src-tauri/src/live/project/codex.rs) | 用户会话和刷新令牌进系统钥匙串。每个工具使用独立可撤销设备 Key，Rust 短时注入原生文件。Claude Code 走 Messages，Codex 使用独立 provider、`wire_api = "responses"` 并保留原有官方登录。退出桌面，在新终端用两个 CLI 各做一次工具往返。 |
 | [现有配置写入和备份](../../src-tauri/src/live/engine.rs) · [SQLite 备份与导出](../../src-tauri/src/database/backup.rs) | 接管或恢复前比对文件摘要，外部工具已改写时提示用户选择。原生配置及临时文件在 Unix 用 `0600`，Windows 用当前用户 ACL。应用数据只保留绑定 ID、掩码和模板，使用合成 Key 检查 SQLite/WAL、备份、导出、同步、日志与诊断包。 |
+
+**登录与人机验证。** 登录窗口按 `GET /api/v1/client/auth/methods` 的应答显示入口。`email_code`、`password`、`oauth_providers` 说的是原生窗口自己能做什么，`browser_login` 为真时提供“在浏览器中登录”。站点开启人机验证后前三项都关闭（验证控件只能在站点自己的网页里运行），窗口收起表单，只留浏览器入口和一句说明。经浏览器登录沿用 GitHub、Google 的 PKCE 往返，`provider` 为 `browser`：系统浏览器里登录站点并点“允许”，深链带回一次性授权码，原生层核对 state 后用 verifier 兑换；账号开了 TOTP 的照常进入第二步。这条路不带邀请码，新账号的邀请码由网页在注册时询问。待完成状态存在钥匙串的 `oauth-pending`，保留到 `oauth/start` 应答的 `completes_in`（浏览器登录为 16 分钟），其间重启桌面仍可完成。原生表单被 `browser_verification_required` 拒绝时，窗口重读登录方式。[登录界面](../../src/components/OneBridgeLogin.tsx) · [原生登录](../../src-tauri/src/onebridge/control/login.rs) · [界面用例](../../tests/components/OneBridgeLogin.test.tsx) · [服务端的规则](https://github.com/Corwin-Code/onebridge-server/blob/main/docs/onebridge/pr2-desktop-auth.md#人机验证与登录并存)
 
 **设备恢复。** 重装或从脱敏备份恢复时，先按已登录用户查询设备列表。主动轮换使用当前 `expected_binding_id` 和幂等键。界面依据服务端返回值展示绑定状态。运维可通过认证边缘接口验证实际 Key。真实用户凭据只参与本地原生配置及其授权请求。
 
