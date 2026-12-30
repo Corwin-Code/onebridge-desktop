@@ -36,6 +36,10 @@ jobs:
           if ($errors) { throw ($errors -join [Environment]::NewLine) }
 
   verify:
+    permissions:
+      contents: read
+      # 下面 covered 那一步用 API 读 PR 改了哪些文件。
+      pull-requests: read
     strategy:
       fail-fast: false
       matrix:
@@ -146,11 +150,31 @@ jobs:
           }
           $remaining = Get-Item -LiteralPath $protocol -ErrorAction SilentlyContinue
           if ((Test-Path $binary) -or ($remaining -and $remaining.GetValue(''))) { throw 'Uninstall left an executable or active protocol handler' }
+      # PR 上不重跑 ci.yml 已经在跑的全量用例。改动命中下面的路径时，ci.yml 会为同一个 PR 跑同一套用例：
+      # native 对应 Backend Checks（Linux 和 Windows 都全量），frontend 对应 Frontend Checks 和 Frontend Tests，
+      # 它们都汇总进必过的 CI gate。这里列的路径必须是 ci.yml 里 backend、frontend 两组过滤路径的子集，
+      # tests/config/candidateWorkflow.test.ts 守着这一点。
+      # 没命中的 PR（只改契约、文档、工作流等，ci.yml 不跑那套用例）照旧在这里全跑；
+      # push 到 main、每晚定时和手动运行不走这一步，两套用例也照旧全跑。
+      - name: See which full suites ci.yml runs for this pull request
+        id: covered
+        if: github.event_name == 'pull_request'
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          filters: |
+            native:
+              - "src-tauri/**"
+            frontend:
+              - "src/**"
+              - "tests/**"
       - name: Native configuration, backups, upstream and managed CLI tests
+        if: steps.covered.outputs.native != 'true'
         working-directory: src-tauri
         env:
           CC_SWITCH_TEST_HOME: ${{ runner.temp }}/onebridge-isolated-user
         run: |
           python -c "import os; from pathlib import Path; Path(os.environ['CC_SWITCH_TEST_HOME']).mkdir(parents=True, exist_ok=True)"
           cargo test --locked --lib --tests -- --test-threads=1
-      - run: pnpm test:unit --minWorkers=1 --maxWorkers=2
+      - name: Frontend unit tests
+        if: steps.covered.outputs.frontend != 'true'
+        run: pnpm test:unit --minWorkers=1 --maxWorkers=2
