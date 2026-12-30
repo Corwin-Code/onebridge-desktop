@@ -33,7 +33,20 @@ pnpm typecheck
 pnpm test:unit
 ```
 
-界面开发使用 `pnpm dev:renderer`。原生应用使用独立的 OneBridge 数据目录和钥匙串。两种 CLI 的真实配置属于用户，联调使用独立系统测试账户运行 `pnpm dev`，并核对数据库及 CLI 文件的实际路径。Rust 侧按 CI 安装平台依赖与 cargo-nextest 后运行 `cargo nextest run --manifest-path src-tauri/Cargo.toml --profile ci`。[Provider 用例](../../src-tauri/tests/integration/provider_service.rs) · [Codex 配置用例](../../src-tauri/tests/integration/golden/codex_red_lines.rs)
+界面开发使用 `pnpm dev:renderer`。原生应用使用独立的 OneBridge 数据目录和钥匙串。两种 CLI 的真实配置属于用户，联调使用独立系统测试账户运行 `pnpm dev`，并核对数据库及 CLI 文件的实际路径。Rust 侧的全量用例按 CI 安装平台依赖与 cargo-nextest 后运行 `cargo nextest run --manifest-path src-tauri/Cargo.toml --profile ci`，只在一次性环境或独立系统测试账户里跑。继承自 CC Switch 的代码里有打开终端、执行卸载脚本、读取 CLI 登录钥匙串的路径，全量用例不在日常使用的账户下执行。[Provider 用例](../../src-tauri/tests/integration/provider_service.rs) · [Codex 配置用例](../../src-tauri/tests/integration/golden/codex_red_lines.rs)
+
+**开 PR 前的 macOS 检查。** GitHub 托管的 macOS 机器经常分配不到，作业排队 15 分钟后被取消并连带 `CI gate` 失败，所以 PR 和 push 的 CI 不带 macOS 作业，两种 macOS 只在每晚定时和手动运行时执行。开桌面端 PR 前，在 Mac 上的独立工作树里跑下面三条，把结果写进 PR 说明。主目录指到临时目录后，`security` 找不到登录钥匙串，用例读不到也写不进真实凭据和 CLI 配置。
+
+```sh
+tmp=$(mktemp -d) && mkdir -p "$tmp/home" "$tmp/claude" "$tmp/codex" dist
+run() { env HOME="$tmp/home" CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}" RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}" \
+  CC_SWITCH_TEST_HOME="$tmp/home" CLAUDE_CONFIG_DIR="$tmp/claude" CODEX_HOME="$tmp/codex" "$@"; }
+run cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+run cargo nextest run --manifest-path src-tauri/Cargo.toml --profile ci --no-run
+run cargo nextest run --manifest-path src-tauri/Cargo.toml --profile ci --lib onebridge::
+```
+
+第一条检查全部目标的编译和 lint，macOS 专属实现在内。第二条把全部测试编译并链接出来，不执行。第三条执行 OneBridge 自己的用例，它们只用各自的临时目录和本机回环端口。继承来的全量用例由每晚运行覆盖。改动涉及 macOS 专属代码（`target_os = "macos"`、托盘、终端启动等）时，再对分支手动运行一次 `gh workflow run ci.yml --ref <分支>`，把那次运行的结果一并写进 PR 说明；托管机器分配不到时隔一阵重跑。不把开发机注册成自托管机器：仓库是公开的，外来 PR 的代码会在本机执行。正式发版前的要求见[邀请候选版](invitation-build.md)。[原项目 CI](../../.github/workflows/ci.yml)
 
 ## 上游同步 SOP
 
@@ -58,7 +71,7 @@ gh pr checks "$sync_branch" --repo Corwin-Code/onebridge-desktop --required --wa
 
 **合并门槛。** 原项目测试和 OneBridge 专项须在同一候选 SHA 上实际执行。全部必需 CI 通过、下列重点回归有通过证据后，才可合并。若等待期间主干前进，在同步分支执行 `git fetch origin && git merge origin/main`，推送后按新的候选 SHA 重验。合并后按 PR 的合并 SHA 回读 `main` 的 `push` 运行，记录最终结论及失败作业链接。
 
-- **原项目与双平台 CI。** 核对 `CI gate` 汇总的实际执行作业，并检查 `verify (windows-2022)` 完成了原生与前端测试。`verify` 的两个 macOS 作业（`macos-15` 和 `macos-15-intel`）只在每晚定时和手动运行时执行，不参与合并门槛；PR 上的 macOS 原生测试由 `Backend Checks (macos-15)` 执行。记录 Provider 切换、备份和更新器所受的影响。路径过滤跳过的相关用例须在同一候选提交补跑。[原项目 CI](../../.github/workflows/ci.yml) · [双平台专项](../../.github/workflows/onebridge-candidate.yml)
+- **原项目与双平台 CI。** 核对 `CI gate` 汇总的实际执行作业，并检查 `verify (windows-2022)` 完成了原生与前端测试。`verify` 和 `Backend Checks` 各自的两个 macOS 作业（`macos-15` 和 `macos-15-intel`）只在每晚定时和手动运行时执行，不参与合并门槛；PR 上的 macOS 检查在本机跑，结果写进 PR 说明，做法见[本地开发](#本地开发)。记录 Provider 切换、备份和更新器所受的影响。路径过滤跳过的相关用例须在同一候选提交补跑。[原项目 CI](../../.github/workflows/ci.yml) · [双平台专项](../../.github/workflows/onebridge-candidate.yml)
 - **配置原子写入与按字段恢复。** 在隔离的测试账户接管 Claude 和 Codex，模拟写入失败，检查原配置完整可读。接管后修改一个非托管字段，恢复时应保留用户改动、还原托管字段。用户改动过托管字段时应报告冲突并保留文件。当前托管适配器按整份文件摘要判定冲突，已有整文件回滚用例。冲突态的断开保留当前文件并撤销设备 Key，不还原托管字段。按字段恢复须单独记录实测结果，缺覆盖时在同步 PR 标明缺口。[托管写入与恢复实现](../../src-tauri/src/onebridge/managed.rs)
 - **钥匙串隔离与脱敏。** 在 macOS 钥匙串和 Windows 凭据管理器分别验证 OneBridge 与 CC-Switch 的凭据命名空间，用合成设备 Key 检查 SQLite／WAL、备份、导出、同步、日志与诊断包。恢复或卸载后复查原版凭据仍可用。[系统凭据实现](../../src-tauri/src/onebridge/vault.rs) · [脱敏回归](../../src-tauri/src/onebridge/mod.rs)
 
